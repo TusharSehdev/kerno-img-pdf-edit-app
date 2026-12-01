@@ -11,6 +11,7 @@ import {
 } from "@/lib/font-match/ssimChamfer";
 import { boxIoU } from "@/lib/ocr/tesseractEngine";
 import { sanitizeFontName, sanitizeHexColor } from "@/lib/security/sanitize";
+import { calibrateFontSizeFromDimensions } from "@/lib/font-match/regionAnalyzer";
 
 describe("mapPdfFontToWebFont", () => {
   it("strips 6-char subset prefixes and maps metric-compatible office fonts", () => {
@@ -181,5 +182,14 @@ describe("security sanitizers", () => {
     expect(sanitizeHexColor("#2563eb")).toBe("#2563EB");
     expect(sanitizeHexColor("#abc")).toBe("#AABBCC");
     expect(sanitizeHexColor("javascript:alert(1)")).toBe("#18181B");
+  });
+});
+
+describe("calibrateFontSizeFromDimensions", () => {
+  it("scales reference font size proportionally to exact foreground pixel height", () => {
+    // Reference 64px renders at 48px cap height; target text is 36px tall -> exact size is 48px
+    expect(calibrateFontSizeFromDimensions(36, 120, 64, 48, 160)).toBe(48);
+    // Rounds cleanly to nearest 0.5px
+    expect(calibrateFontSizeFromDimensions(25, 80, 64, 48, 150)).toBe(33.5);
   });
 });

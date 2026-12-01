@@ -53,9 +53,12 @@ test("Kerno studio loads Invoice PDF, switches Lines/Words, edits text, switches
   const posterBox = page.locator("aside button:visible").filter({ hasText: /SWISS|FORM|Typography/i }).first();
   await posterBox.click();
   await expect(page.getByLabel("Glyph overlap diff preview")).toBeVisible({ timeout: 15000 });
+  const matchSizeBtn = page.getByRole("button", { name: "Match Size" });
+  await expect(matchSizeBtn).toBeVisible();
+  await matchSizeBtn.click();
 
   // Toggle Original compare (press-and-hold)
-  const originalBtn = page.getByRole("button", { name: "Original" });
+  const originalBtn = page.getByRole("button", { name: "Original", exact: true });
   await originalBtn.dispatchEvent("pointerdown");
   await expect(page.getByText("Original Preview")).toBeVisible();
   await originalBtn.dispatchEvent("pointerup");

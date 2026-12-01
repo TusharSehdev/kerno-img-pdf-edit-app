@@ -275,6 +275,185 @@ export function buildFontDiffPreviewPatches(
   };
 }
 
+/**
+ * Pure metric scaling helper: derives exact CSS font-size from tight foreground pixel height
+ * and reference-rendered glyph pixel height.
+ */
+export function calibrateFontSizeFromDimensions(
+  targetFgH: number,
+  targetFgW: number,
+  refSizePx: number,
+  candH: number,
+  candW: number
+): number {
+  if (candH <= 0 || targetFgH <= 0) return clamp(Math.round(targetFgH * 1.24), 6, 240);
+  const byHeight = refSizePx * (targetFgH / candH);
+  // Subtle blend with width only when aspect is well-behaved (single word / clean line)
+  const raw =
+    candW > 4 && targetFgW > 4 && Math.abs(targetFgW / targetFgH - candW / candH) < 0.25
+      ? byHeight * 0.85 + refSizePx * (targetFgW / candW) * 0.15
+      : byHeight;
+  return clamp(Math.round(raw * 2) / 2, 6, 240);
+}
+
+function measureTightForegroundDims(
+  sourceCanvas: HTMLCanvasElement,
+  cropBox: BoundingBox
+): { fgW: number; fgH: number } | null {
+  const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+
+  const cw = sourceCanvas.width;
+  const ch = sourceCanvas.height;
+  const x = clamp(Math.floor(cropBox.x), 0, cw - 1);
+  const y = clamp(Math.floor(cropBox.y), 0, ch - 1);
+  const w = clamp(Math.ceil(cropBox.w), 4, cw - x);
+  const h = clamp(Math.ceil(cropBox.h), 4, ch - y);
+
+  const pad = 3;
+  const bx = clamp(x - pad, 0, cw - 1);
+  const by = clamp(y - pad, 0, ch - 1);
+  const bw = clamp(w + pad * 2, 4, cw - bx);
+  const bh = clamp(h + pad * 2, 4, ch - by);
+
+  const bd = ctx.getImageData(bx, by, bw, bh).data;
+  const rs: number[] = [];
+  const gs: number[] = [];
+  const bs: number[] = [];
+  for (let py = 0; py < bh; py++) {
+    for (let px = 0; px < bw; px++) {
+      if (px < 2 || px >= bw - 2 || py < 2 || py >= bh - 2) {
+        const i = (py * bw + px) * 4;
+        rs.push(bd[i]);
+        gs.push(bd[i + 1]);
+        bs.push(bd[i + 2]);
+      }
+    }
+  }
+  const bgCol = { r: median(rs), g: median(gs), b: median(bs) };
+  const id = ctx.getImageData(x, y, w, h).data;
+  let maxD = 0;
+  const dists = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const d = colorDist({ r: id[i * 4], g: id[i * 4 + 1], b: id[i * 4 + 2] }, bgCol);
+    dists[i] = d;
+    if (d > maxD) maxD = d;
+  }
+  if (maxD < 18) return null;
+
+  const thresh = Math.max(22, maxD * 0.36);
+  let minFx = w,
+    maxFx = 0,
+    minFy = h,
+    maxFy = 0,
+    fgCount = 0;
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      if (dists[py * w + px] >= thresh) {
+        fgCount++;
+        if (px < minFx) minFx = px;
+        if (px > maxFx) maxFx = px;
+        if (py < minFy) minFy = py;
+        if (py > maxFy) maxFy = py;
+      }
+    }
+  }
+  if (fgCount < 8) return null;
+  return {
+    fgW: Math.max(2, maxFx - minFx + 1),
+    fgH: Math.max(4, maxFy - minFy + 1),
+  };
+}
+
+function measureRenderedTextPixelDims(
+  text: string,
+  family: string,
+  weight: number,
+  style: "normal" | "italic",
+  sizePx: number
+): { w: number; h: number } | null {
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  const fontStr = `${style === "italic" ? "italic " : ""}${weight} ${sizePx}px "${family}", sans-serif`;
+  ctx.font = fontStr;
+  const metrics = ctx.measureText(text);
+  c.width = clamp(Math.ceil(metrics.width) + 40, 64, 1400);
+  c.height = clamp(Math.ceil(sizePx * 1.8) + 24, 48, 480);
+
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.font = fontStr;
+  ctx.fillStyle = "#ffffff";
+  ctx.textBaseline = "top";
+  ctx.fillText(text, 12, 10);
+
+  const img = ctx.getImageData(0, 0, c.width, c.height).data;
+  let minX = c.width,
+    maxX = 0,
+    minY = c.height,
+    maxY = 0,
+    on = 0;
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      if (img[(y * c.width + x) * 4 + 3] > 50) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        on++;
+      }
+    }
+  }
+  if (on < 6) return null;
+  return { w: Math.max(2, maxX - minX + 1), h: Math.max(2, maxY - minY + 1) };
+}
+
+/**
+ * Measures the exact CSS font-size (to 0.5px precision) so the chosen font's rendered
+ * glyph height matches the actual foreground pixel height in the source document.
+ */
+export async function measureExactFontSize(
+  sourceCanvas: HTMLCanvasElement,
+  cropBox: BoundingBox,
+  sampleText: string,
+  family: string,
+  weight: number,
+  style: "normal" | "italic"
+): Promise<number | null> {
+  const fg = measureTightForegroundDims(sourceCanvas, cropBox);
+  if (!fg) return null;
+
+  const clean = (sampleText || "").trim().slice(0, 32) || "Hg";
+  await preloadFontsForMatching([{ family, weight, style }], 1200);
+
+  const refSize = 64;
+  const refDims = measureRenderedTextPixelDims(clean, family, weight, style, refSize);
+  if (!refDims) return clamp(Math.round(fg.fgH * 1.24 * 2) / 2, 6, 240);
+
+  const baseSize = calibrateFontSizeFromDimensions(
+    fg.fgH,
+    fg.fgW,
+    refSize,
+    refDims.h,
+    refDims.w
+  );
+
+  // Fine 0.5px refinement around baseSize
+  let bestSize = baseSize;
+  let bestErr = Infinity;
+  for (let s = Math.max(6, baseSize - 2); s <= Math.min(240, baseSize + 2); s += 0.5) {
+    const dims = measureRenderedTextPixelDims(clean, family, weight, style, s);
+    if (!dims) continue;
+    const err = Math.abs(dims.h - fg.fgH) + 0.15 * Math.abs(dims.w - fg.fgW);
+    if (err < bestErr) {
+      bestErr = err;
+      bestSize = s;
+    }
+  }
+
+  return Math.round(bestSize * 2) / 2;
+}
+
 export interface AnalyzedRegionStyle {
   textColor: string;
   fontSize: number;
@@ -718,9 +897,22 @@ export async function analyzeRegionAndMatchFont(
     }
   }
 
+  let calibratedSize = fontSize;
+  if (matchResult?.best) {
+    const exact = await measureExactFontSize(
+      sourceCanvas,
+      sampleBox,
+      cleanText,
+      matchResult.best.family,
+      matchResult.best.weight,
+      matchResult.best.style
+    );
+    if (exact !== null) calibratedSize = exact;
+  }
+
   return {
     textColor,
-    fontSize,
+    fontSize: calibratedSize,
     fontWeight: matchResult?.best.weight ?? estWeight,
     italic: matchResult ? matchResult.best.style === "italic" : estItalic,
     grain,

@@ -26,6 +26,7 @@ import { GlyphDiffPreview } from "@/components/GlyphDiffPreview";
 import {
   analyzeRegionAndMatchFont,
   buildFontDiffPreviewPatches,
+  measureExactFontSize,
 } from "@/lib/font-match/regionAnalyzer";
 import type { EraseMode, FontMatchResult, InspectorTab, SampleId } from "@/types/editor";
 
@@ -48,6 +49,7 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
   const [googleFontInput, setGoogleFontInput] = useState("");
   const [effectsOpen, setEffectsOpen] = useState(false);
   const [matchingFont, setMatchingFont] = useState(false);
+  const [matchingSize, setMatchingSize] = useState(false);
   const [detectedCategory, setDetectedCategory] = useState<"serif" | "sans" | "mono" | null>(null);
   const [matchDiff, setMatchDiff] = useState<FontMatchResult | null>(null);
 
@@ -105,6 +107,7 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
             family: best.family,
             weight: best.weight,
             style: best.style,
+            sizePx: analyzed.fontSize,
           });
         } else {
           applyAnalyzedStyle(
@@ -177,6 +180,31 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
   const handleRunFontMatch = () => {
     if (!selected) return;
     void runAnalysisForBox(selected, true);
+  };
+
+  const handleRunMatchSize = async () => {
+    if (!selected) return;
+    const canvas = getCanvas();
+    if (!canvas) return;
+    setMatchingSize(true);
+    try {
+      const sampleBox = selected.matchSampleBox ?? selected.originalBox;
+      const sampleText =
+        selected.matchSampleText ?? (selected.originalText || selected.text || "Hg");
+      const exactSize = await measureExactFontSize(
+        canvas,
+        sampleBox,
+        sampleText,
+        selected.font.family,
+        selected.font.weight,
+        selected.font.style
+      );
+      if (exactSize !== null) {
+        updateBoxFont(selected.id, { sizePx: exactSize });
+      }
+    } finally {
+      setMatchingSize(false);
+    }
   };
 
   const handleFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -481,8 +509,17 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
                       </button>
                       <button
                         type="button"
+                        onClick={() => void handleRunMatchSize()}
+                        disabled={matchingSize || matchingFont}
+                        title="Measure exact pixel size for the active font"
+                        className="inline-flex items-center gap-1 rounded border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#F8F8F7] disabled:opacity-50"
+                      >
+                        <span>{matchingSize ? "Sizing…" : "Match Size"}</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={handleRunFontMatch}
-                        disabled={matchingFont}
+                        disabled={matchingFont || matchingSize}
                         className="inline-flex items-center gap-1 rounded bg-[#18181B] px-2.5 py-1 text-[11px] font-medium text-[#FFFFFF] hover:bg-[#27272A] disabled:opacity-50"
                       >
                         <span>{matchingFont ? "Matching…" : "Match Font"}</span>
