@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { FileUp, Image as ImageIcon, FileText } from "lucide-react";
 import { useEditorStore } from "@/store/useEditorStore";
 import { inpaintRegion } from "@/lib/inpaint/inpaintEngine";
 import { ensureGoogleFontLoaded } from "@/lib/font-match/customFonts";
@@ -36,9 +37,11 @@ export function CanvasStage({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dropFileInputRef = useRef<HTMLInputElement | null>(null);
   const baseImageRef = useRef<HTMLImageElement | null>(null);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const pages = useEditorStore((s) => s.pages);
   const currentPageIndex = useEditorStore((s) => s.currentPageIndex);
@@ -312,9 +315,14 @@ export function CanvasStage({
       ref={stageRef}
       onDragOver={(e) => {
         e.preventDefault();
+        setIsDragOver(true);
+      }}
+      onDragLeave={() => {
+        setIsDragOver(false);
       }}
       onDrop={(e) => {
         e.preventDefault();
+        setIsDragOver(false);
         const file = e.dataTransfer.files?.[0];
         if (file && onDropFile) onDropFile(file);
       }}
@@ -459,8 +467,49 @@ export function CanvasStage({
           )}
         </div>
       ) : (
-        <div className="text-center text-[13px] text-[#71717A]">
-          Loading studio document…
+        <div className="w-full max-w-[440px] px-4">
+          <input
+            ref={dropFileInputRef}
+            type="file"
+            accept=".pdf,application/pdf,image/png,image/jpeg,image/webp"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file && onDropFile) onDropFile(file);
+            }}
+            className="hidden"
+            aria-label="Dropzone file input"
+          />
+          <button
+            type="button"
+            onClick={() => dropFileInputRef.current?.click()}
+            className={`w-full rounded-xl border-2 border-dashed bg-[#FFFFFF] p-7 sm:p-9 text-center shadow-[0_10px_30px_rgba(24,24,27,0.06)] transition-all cursor-pointer ${
+              isDragOver
+                ? "border-[#2563EB] bg-[#2563EB]/5 scale-[1.01]"
+                : "border-[#D4D4D8] hover:border-[#2563EB] hover:bg-[#FFFFFF]"
+            }`}
+          >
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#F8F8F7] text-[#18181B]">
+              <FileUp className="w-5 h-5" />
+            </div>
+            <h2 className="text-[15px] font-semibold tracking-tight text-[#18181B]">
+              Add or drop your image or PDF
+            </h2>
+            <p className="mt-1.5 text-[12px] text-[#71717A] leading-relaxed">
+              Click to browse or drag &amp; drop a file here to edit text directly.
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-2 text-[11px] font-mono-tabular text-[#71717A]">
+              <span className="inline-flex items-center gap-1 rounded border border-[#E4E4E7] bg-[#F8F8F7] px-2 py-0.5">
+                <FileText className="w-3 h-3 text-[#2563EB]" /> PDF
+              </span>
+              <span className="inline-flex items-center gap-1 rounded border border-[#E4E4E7] bg-[#F8F8F7] px-2 py-0.5">
+                <ImageIcon className="w-3 h-3 text-[#18181B]" /> PNG · JPG · WebP
+              </span>
+            </div>
+            <p className="mt-4 text-[11px] text-[#A1A1AA]">
+              100% client-side in browser RAM · Zero server uploads
+            </p>
+          </button>
         </div>
       )}
 
@@ -475,7 +524,7 @@ export function CanvasStage({
         </div>
       )}
 
-      {children}
+      {currentPage && children}
     </div>
   );
 }

@@ -14,7 +14,6 @@ import type {
   GranularityMode,
   InspectorTab,
   PdfPageRender,
-  SampleId,
   TextBoxItem,
   ToolMode,
 } from "@/types/editor";
@@ -30,7 +29,6 @@ interface EditorState {
   // Document state
   mode: DocumentMode;
   filename: string;
-  activeSample: SampleId | null;
   pages: PdfPageRender[];
   currentPageIndex: number;
   pdfBytes: Uint8Array | null;
@@ -64,7 +62,6 @@ interface EditorState {
   setDocument: (payload: {
     mode: DocumentMode;
     filename: string;
-    activeSample: SampleId | null;
     pages: PdfPageRender[];
     pdfBytes: Uint8Array | null;
     boxesByPage: Record<number, TextBoxItem[]>;
@@ -140,8 +137,7 @@ function pushPast(state: EditorState) {
 export const useEditorStore = create<EditorState>()(
   immer((set, get) => ({
     mode: "pdf",
-    filename: "Kerno_Studio_Invoice_2026.pdf",
-    activeSample: "invoice-pdf",
+    filename: "No document loaded",
     pages: [],
     currentPageIndex: 0,
     pdfBytes: null,
@@ -174,7 +170,6 @@ export const useEditorStore = create<EditorState>()(
         }
         state.mode = payload.mode;
         state.filename = sanitizeFilename(payload.filename);
-        state.activeSample = payload.activeSample;
         state.pages = payload.pages;
         state.currentPageIndex = 0;
         state.pdfBytes = payload.pdfBytes;

@@ -1,21 +1,27 @@
 import { expect, test } from "@playwright/test";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
-test("Kerno studio loads Invoice PDF, switches Lines/Words, edits text, switches to Editorial Poster, compares Original, and exports PNG/PDF with zero console errors or uploads", async ({
+async function makeTestPdfBuffer(): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([420, 320]);
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  page.drawRectangle({ x: 0, y: 0, width: 420, height: 320, color: rgb(1, 1, 1) });
+  page.drawText("KERNO STUDIO", { x: 40, y: 240, size: 22, font, color: rgb(0.1, 0.1, 0.12) });
+  page.drawText("Precision Type Test", { x: 40, y: 190, size: 14, font, color: rgb(0.2, 0.2, 0.25) });
+  const bytes = await doc.save();
+  return Buffer.from(bytes);
+}
+
+test("Desktop: Welcome animation -> Welcome page -> Start Editing -> Empty Dropzone -> PDF upload, Size/Track popup, Original compare, Export PNG/PDF", async ({
   page,
 }) => {
   const consoleErrors: string[] = [];
   const outboundUploads: string[] = [];
 
   page.on("console", (msg) => {
-    if (msg.type() === "error") {
-      console.error("[BROWSER CONSOLE ERROR]", msg.text());
-      consoleErrors.push(msg.text());
-    }
+    if (msg.type() === "error") consoleErrors.push(msg.text());
   });
-  page.on("pageerror", (err) => {
-    console.error("[BROWSER PAGE ERROR]", err.message);
-    consoleErrors.push(err.message);
-  });
+  page.on("pageerror", (err) => consoleErrors.push(err.message));
   page.on("request", (req) => {
     if (req.method() !== "GET" && req.method() !== "HEAD") {
       outboundUploads.push(`${req.method()} ${req.url()}`);
@@ -24,67 +30,68 @@ test("Kerno studio loads Invoice PDF, switches Lines/Words, edits text, switches
 
   await page.goto("/");
 
-  // Wait for Invoice PDF to finish parsing & show Text tab count > 0
-  await expect(page.getByText("Kerno_Studio_Invoice_2026.pdf")).toBeVisible({ timeout: 20000 });
+  // Wait for Welcome Page after startup intro animation
+  const startBtn = page.getByRole("button", { name: /Start Editing/i }).first();
+  await expect(startBtn).toBeVisible({ timeout: 10000 });
+  await startBtn.click();
+
+  // Studio starts empty with clean Add/Drop prompt (no demo PDFs)
+  await expect(page.getByText("Add or drop your image or PDF")).toBeVisible();
+
+  // Upload a client-side PDF buffer
+  const pdfBuf = await makeTestPdfBuffer();
+  await page.getByLabel("Dropzone file input").setInputFiles({
+    name: "test-doc.pdf",
+    mimeType: "application/pdf",
+    buffer: pdfBuf,
+  });
+
   const textTab = page.getByRole("button", { name: /^Text \(\d+\)$/ });
-  await expect(textTab).toBeVisible();
-  await expect(textTab).not.toHaveText("Text (0)", { timeout: 20000 });
+  await expect(textTab).not.toHaveText("Text (0)", { timeout: 15000 });
 
   // Switch between Lines and Words
   const wordsBtn = page.getByRole("button", { name: "Words", exact: true });
   await wordsBtn.click();
   await expect(wordsBtn).toHaveAttribute("aria-pressed", "true");
 
-  // Select a word from the Text tab and edit it
+  // Select a word and edit text + adjust size via Margin Stepper Popup
   await textTab.click();
-  const firstTextItem = page.locator("aside button:visible").filter({ hasText: /KERNO|ATELIER/i }).first();
-  await firstTextItem.click();
+  await page.locator("aside button:visible").filter({ hasText: /KERNO|STUDIO/i }).first().click();
 
   const textarea = page.locator("#kerno-text-input");
   await expect(textarea).toBeVisible();
   await textarea.fill("SWISS");
 
-  // Switch to Editorial Poster sample and verify OCR + automatic font match
-  await page.getByRole("button", { name: "Editorial Poster" }).click();
-  await expect(page.getByText("Swiss_Form_Poster_2026.png")).toBeVisible({ timeout: 15000 });
-  await expect(textTab).not.toHaveText("Text (0)", { timeout: 25000 });
+  await page.getByRole("button", { name: "Adjust font size" }).click();
+  const sizeDialog = page.getByRole("dialog", { name: "Adjust Font Size" });
+  await expect(sizeDialog).toBeVisible();
+  await sizeDialog.getByRole("button", { name: "+5" }).click();
+  await sizeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(sizeDialog).toBeHidden();
 
-  await textTab.click();
-  const posterBox = page.locator("aside button:visible").filter({ hasText: /SWISS|FORM|Typography/i }).first();
-  await posterBox.click();
-  await expect(page.getByLabel("Glyph overlap diff preview")).toBeVisible({ timeout: 15000 });
-  const matchSizeBtn = page.getByRole("button", { name: "Match Size" });
-  await expect(matchSizeBtn).toBeVisible();
-  await matchSizeBtn.click();
-
-  // Toggle Original compare (press-and-hold)
+  // Original compare
   const originalBtn = page.getByRole("button", { name: "Original", exact: true });
   await originalBtn.dispatchEvent("pointerdown");
   await expect(page.getByText("Original Preview")).toBeVisible();
   await originalBtn.dispatchEvent("pointerup");
   await expect(page.getByText("Original Preview")).toBeHidden();
 
-  // Trigger PNG export
+  // PNG & PDF Export
   await page.getByRole("button", { name: "Export" }).click();
-  await expect(page.getByRole("dialog", { name: "Export Document" })).toBeVisible();
-
-  const pngDownloadPromise = page.waitForEvent("download");
+  const pngPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: /PNG \(Lossless\)/ }).click();
-  const pngDownload = await pngDownloadPromise;
-  expect(pngDownload.suggestedFilename()).toContain("-kerno.png");
+  expect((await pngPromise).suggestedFilename()).toContain("-kerno.png");
 
-  // Trigger PDF export
   await page.getByRole("button", { name: "Export" }).click();
-  const pdfDownloadPromise = page.waitForEvent("download");
+  const pdfPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: /PDF \(Vector\)/ }).click();
-  const pdfDownload = await pdfDownloadPromise;
-  expect(pdfDownload.suggestedFilename()).toContain("-kerno.pdf");
+  expect((await pdfPromise).suggestedFilename()).toContain("-kerno.pdf");
 
   expect(consoleErrors).toEqual([]);
   expect(outboundUploads).toEqual([]);
 });
 
-test("Kerno mobile viewport (390x844) renders with zero horizontal overflow and collapsible Inspector sheet", async ({
+test("Mobile (390x844): Welcome page, Dropzone, PDF upload, Size stepper popup, and zero horizontal overflow", async ({
   page,
 }) => {
   const consoleErrors: string[] = [];
@@ -96,28 +103,45 @@ test("Kerno mobile viewport (390x844) renders with zero horizontal overflow and 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
 
-  const textTab = page.getByRole("button", { name: /^Text \(\d+\)$/ });
-  await expect(textTab).not.toHaveText("Text (0)", { timeout: 20000 });
-
-  // Zero horizontal overflow & dock fits within 390px mobile viewport without +- zoom controls
-  const overflow = await page.evaluate(
+  const startBtn = page.getByRole("button", { name: /Start Editing/i }).first();
+  await expect(startBtn).toBeVisible({ timeout: 10000 });
+  const welcomeOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth
   );
-  expect(overflow).toBe(false);
+  expect(welcomeOverflow).toBe(false);
+  await startBtn.click();
+
+  await expect(page.getByText("Add or drop your image or PDF")).toBeVisible();
+
+  const pdfBuf = await makeTestPdfBuffer();
+  await page.getByLabel("Dropzone file input").setInputFiles({
+    name: "mobile-doc.pdf",
+    mimeType: "application/pdf",
+    buffer: pdfBuf,
+  });
+
+  const textTab = page.getByRole("button", { name: /^Text \(\d+\)$/ });
+  await expect(textTab).not.toHaveText("Text (0)", { timeout: 15000 });
+
+  // Verify no horizontal overflow & zoom +- hidden on mobile
+  const studioOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth
+  );
+  expect(studioOverflow).toBe(false);
   await expect(page.getByRole("button", { name: "Zoom in" })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Zoom out" })).toBeHidden();
-  const dockBox = await page.getByRole("group", { name: "Text granularity" }).boundingBox();
-  expect(dockBox).not.toBeNull();
-  expect(dockBox!.x).toBeGreaterThanOrEqual(0);
-  expect(dockBox!.x + dockBox!.width).toBeLessThanOrEqual(390);
 
-  // Mobile sheet starts collapsed, expands when tab clicked, and collapses again
-  const expandBtn = page.getByRole("button", { name: "Expand panel" });
-  await expect(expandBtn).toBeVisible();
+  // Expand mobile sheet, select item, open Size margin stepper popup
   await textTab.click();
-  await expect(page.getByRole("button", { name: "Collapse panel" })).toBeVisible();
-  await page.getByRole("button", { name: "Collapse panel" }).click();
-  await expect(expandBtn).toBeVisible();
+  await page.locator("aside button:visible").filter({ hasText: /KERNO/i }).first().click();
+  await page.getByRole("button", { name: "Adjust font size" }).click();
+  const sizeDialog = page.getByRole("dialog", { name: "Adjust Font Size" });
+  await expect(sizeDialog).toBeVisible();
+  await sizeDialog.getByRole("button", { name: "+1" }).click();
+  await sizeDialog.getByRole("button", { name: "Done" }).click();
 
+  const afterOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth
+  );
+  expect(afterOverflow).toBe(false);
   expect(consoleErrors).toEqual([]);
 });

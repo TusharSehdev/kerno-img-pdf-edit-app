@@ -2,7 +2,6 @@ export type DocumentMode = "pdf" | "image";
 export type GranularityMode = "lines" | "words";
 export type ToolMode = "select" | "move" | "eyedropper";
 export type EraseMode = "harmonic" | "gradient" | "patch" | "solid";
-export type SampleId = "invoice-pdf" | "editorial-poster" | "bistro-menu";
 export type InspectorTab = "text" | "inspector" | "edits";
 
 export interface BoundingBox {

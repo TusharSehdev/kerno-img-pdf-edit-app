@@ -15,6 +15,7 @@ import {
   Trash2,
   Type,
   Upload,
+  X,
 } from "lucide-react";
 import { useEditorStore } from "@/store/useEditorStore";
 import { FONT_CATALOG } from "@/lib/font-match/fontCatalog";
@@ -29,11 +30,10 @@ import {
   buildFontDiffPreviewPatches,
   measureExactFontSize,
 } from "@/lib/font-match/regionAnalyzer";
-import type { EraseMode, FontMatchResult, InspectorTab, SampleId } from "@/types/editor";
+import type { EraseMode, FontMatchResult, InspectorTab } from "@/types/editor";
 
 interface InspectorSidebarProps {
   getCanvas: () => HTMLCanvasElement | null;
-  onSelectSample: (sample: SampleId) => void;
 }
 
 const ERASE_MODES: Array<{ id: EraseMode; label: string }> = [
@@ -43,7 +43,7 @@ const ERASE_MODES: Array<{ id: EraseMode; label: string }> = [
   { id: "solid", label: "Solid" },
 ];
 
-export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebarProps) {
+export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
   const fontUploadRef = useRef<HTMLInputElement | null>(null);
   const latestMatchReqRef = useRef(0);
   const [searchQuery, setSearchQuery] = useState("");
@@ -52,12 +52,12 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
   const [matchingFont, setMatchingFont] = useState(false);
   const [matchingSize, setMatchingSize] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [metricPopup, setMetricPopup] = useState<"size" | "track" | null>(null);
   const [detectedCategory, setDetectedCategory] = useState<"serif" | "sans" | "mono" | null>(null);
   const [matchDiff, setMatchDiff] = useState<FontMatchResult | null>(null);
 
   const activeTab = useEditorStore((s) => s.activeTab);
   const setActiveTab = useEditorStore((s) => s.setActiveTab);
-  const activeSample = useEditorStore((s) => s.activeSample);
   const setTool = useEditorStore((s) => s.setTool);
   const boxesByPage = useEditorStore((s) => s.boxesByPage);
   const currentPageIndex = useEditorStore((s) => s.currentPageIndex);
@@ -308,30 +308,6 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
           mobileExpanded ? "block" : "hidden lg:block"
         }`}
       >
-        {/* Mobile Sample Switcher */}
-        <div className="flex lg:hidden items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#F8F8F7] p-0.5">
-          {(
-            [
-              { id: "invoice-pdf", label: "Invoice PDF" },
-              { id: "editorial-poster", label: "Poster" },
-              { id: "bistro-menu", label: "Menu" },
-            ] as Array<{ id: SampleId; label: string }>
-          ).map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => onSelectSample(s.id)}
-              className={`flex-1 py-1 text-[11px] font-medium rounded ${
-                activeSample === s.id
-                  ? "bg-[#FFFFFF] text-[#18181B] shadow-2xs"
-                  : "text-[#71717A]"
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-
         {activeTab === "text" && (
           <div className="space-y-2.5">
             {boxes.length > 0 && (
@@ -634,7 +610,7 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
                   </div>
 
                   {/* Dynamic Google Font loader */}
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <input
                       type="text"
                       value={googleFontInput}
@@ -643,12 +619,12 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
                         if (e.key === "Enter") void handleLoadGoogleFont();
                       }}
                       placeholder="Load any Google Font (e.g. Syne)…"
-                      className="flex-1 rounded-md border border-[#E4E4E7] bg-[#F8F8F7] px-2 py-1 text-[11px] text-[#18181B] placeholder:text-[#A1A1AA] focus:outline-none focus:ring-1 focus:ring-[#2563EB] focus:bg-[#FFFFFF]"
+                      className="min-w-0 flex-1 rounded-md border border-[#E4E4E7] bg-[#F8F8F7] px-2 py-1 text-[16px] sm:text-[11px] text-[#18181B] placeholder:text-[#A1A1AA] focus:outline-none focus:ring-1 focus:ring-[#2563EB] focus:bg-[#FFFFFF]"
                     />
                     <button
                       type="button"
                       onClick={() => void handleLoadGoogleFont()}
-                      className="rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#F8F8F7]"
+                      className="shrink-0 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#F8F8F7]"
                     >
                       Load
                     </button>
@@ -697,41 +673,31 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
-                    <label className="flex items-center justify-between rounded-md border border-[#E4E4E7] px-2 py-1 text-[11px] text-[#71717A]">
+                    <button
+                      type="button"
+                      onClick={() => setMetricPopup("size")}
+                      aria-label="Adjust font size"
+                      className="min-w-0 flex items-center justify-between rounded-md border border-[#E4E4E7] bg-[#FFFFFF] hover:bg-[#F8F8F7] px-2 py-1.5 text-[11px] text-[#71717A] transition-colors"
+                    >
                       <span>Size</span>
-                      <input
-                        type="number"
-                        min={6}
-                        max={240}
-                        step={0.5}
-                        value={selected.font.sizePx}
-                        onChange={(e) =>
-                          updateBoxFont(selected.id, {
-                            sizePx: Math.max(6, Number(e.target.value) || 12),
-                          })
-                        }
-                        className="w-12 text-right font-mono-tabular text-[12px] text-[#18181B] focus:outline-none"
-                      />
-                    </label>
+                      <span className="font-mono-tabular text-[12px] font-medium text-[#18181B]">
+                        {selected.font.sizePx}
+                      </span>
+                    </button>
 
-                    <label className="flex items-center justify-between rounded-md border border-[#E4E4E7] px-2 py-1 text-[11px] text-[#71717A]">
+                    <button
+                      type="button"
+                      onClick={() => setMetricPopup("track")}
+                      aria-label="Adjust letter tracking"
+                      className="min-w-0 flex items-center justify-between rounded-md border border-[#E4E4E7] bg-[#FFFFFF] hover:bg-[#F8F8F7] px-2 py-1.5 text-[11px] text-[#71717A] transition-colors"
+                    >
                       <span>Track</span>
-                      <input
-                        type="number"
-                        min={-5}
-                        max={20}
-                        step={0.2}
-                        value={selected.font.letterSpacingPx}
-                        onChange={(e) =>
-                          updateBoxFont(selected.id, {
-                            letterSpacingPx: Number(e.target.value) || 0,
-                          })
-                        }
-                        className="w-10 text-right font-mono-tabular text-[12px] text-[#18181B] focus:outline-none"
-                      />
-                    </label>
+                      <span className="font-mono-tabular text-[12px] font-medium text-[#18181B]">
+                        {selected.font.letterSpacingPx}
+                      </span>
+                    </button>
 
-                    <div className="flex items-center rounded-md border border-[#E4E4E7] p-0.5">
+                    <div className="min-w-0 flex items-center rounded-md border border-[#E4E4E7] p-0.5">
                       {(["left", "center", "right"] as const).map((al) => (
                         <button
                           key={al}
@@ -880,6 +846,111 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
           </>
         )}
       </div>
+
+      {/* Margin Stepper Popup for Size / Track (prevents mobile input distortion) */}
+      {selected && metricPopup && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={metricPopup === "size" ? "Adjust Font Size" : "Adjust Letter Tracking"}
+          onClick={() => setMetricPopup(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/25 backdrop-blur-[1px] p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[320px] rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-4 shadow-[0_20px_50px_rgba(24,24,27,0.18)] space-y-3.5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[13px] font-semibold text-[#18181B]">
+                {metricPopup === "size" ? "Font Size" : "Letter Tracking"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMetricPopup(null)}
+                aria-label="Close adjuster"
+                className="p-1 rounded text-[#71717A] hover:text-[#18181B]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-[#E4E4E7] bg-[#F8F8F7] py-2.5 text-center font-mono-tabular text-[22px] font-semibold text-[#18181B]">
+              {metricPopup === "size"
+                ? `${selected.font.sizePx} px`
+                : `${selected.font.letterSpacingPx} px`}
+            </div>
+
+            <div className="grid grid-cols-6 gap-1">
+              {(metricPopup === "size"
+                ? [-5, -1, -0.5, 0.5, 1, 5]
+                : [-2, -0.5, -0.1, 0.1, 0.5, 2]
+              ).map((delta) => (
+                <button
+                  key={delta}
+                  type="button"
+                  onClick={() => {
+                    if (metricPopup === "size") {
+                      const next = Math.max(
+                        6,
+                        Math.min(240, Math.round((selected.font.sizePx + delta) * 2) / 2)
+                      );
+                      updateBoxFont(selected.id, { sizePx: next });
+                    } else {
+                      const next = Math.max(
+                        -5,
+                        Math.min(20, Math.round((selected.font.letterSpacingPx + delta) * 10) / 10)
+                      );
+                      updateBoxFont(selected.id, { letterSpacingPx: next });
+                    }
+                  }}
+                  className="rounded-md border border-[#E4E4E7] bg-[#FFFFFF] py-2 font-mono-tabular text-[11px] font-medium text-[#18181B] hover:bg-[#F4F4F5] active:scale-95 transition-transform"
+                >
+                  {delta > 0 ? `+${delta}` : delta}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="range"
+              min={metricPopup === "size" ? 6 : -5}
+              max={metricPopup === "size" ? 240 : 20}
+              step={metricPopup === "size" ? 0.5 : 0.1}
+              value={
+                metricPopup === "size"
+                  ? selected.font.sizePx
+                  : selected.font.letterSpacingPx
+              }
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (metricPopup === "size") updateBoxFont(selected.id, { sizePx: v });
+                else updateBoxFont(selected.id, { letterSpacingPx: v });
+              }}
+              className="w-full h-1.5 bg-[#E4E4E7] rounded-lg appearance-none cursor-pointer accent-[#2563EB]"
+            />
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {metricPopup === "track" ? (
+                <button
+                  type="button"
+                  onClick={() => updateBoxFont(selected.id, { letterSpacingPx: 0 })}
+                  className="rounded-md border border-[#E4E4E7] px-3 py-1.5 text-[12px] font-medium text-[#71717A] hover:text-[#18181B]"
+                >
+                  Reset 0
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={() => setMetricPopup(null)}
+                className="rounded-md bg-[#18181B] px-4 py-1.5 text-[12px] font-medium text-[#FFFFFF] hover:bg-[#27272A]"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

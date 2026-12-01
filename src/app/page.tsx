@@ -6,20 +6,17 @@ import { CanvasStage } from "@/components/CanvasStage";
 import { FloatingDock } from "@/components/FloatingDock";
 import { InspectorSidebar } from "@/components/InspectorSidebar";
 import { ExportModal } from "@/components/ExportModal";
+import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { useEditorStore } from "@/store/useEditorStore";
 import { parsePdfInBrowser, splitLinesToWords } from "@/lib/pdf/pdfParser";
-import {
-  generateBistroMenuDataUrl,
-  generateEditorialPosterDataUrl,
-  generateSampleInvoicePdf,
-} from "@/lib/pdf/samplePdf";
 import { initEphemeralLifecycle } from "@/lib/security/ephemeralCleanup";
 import { runDualPassOcrInWorker } from "@/workers/workerClient";
-import type { PdfPageRender, SampleId } from "@/types/editor";
+import type { PdfPageRender } from "@/types/editor";
 
 export default function KernoStudioPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [showWelcome, setShowWelcome] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
 
   const setDocument = useEditorStore((s) => s.setDocument);
@@ -33,7 +30,8 @@ export default function KernoStudioPage() {
   const deleteBox = useEditorStore((s) => s.deleteBox);
 
   const loadPdfBytes = useCallback(
-    async (bytes: Uint8Array, filename: string, sampleId: SampleId | null) => {
+    async (bytes: Uint8Array, filename: string) => {
+      setShowWelcome(false);
       setScanning(true, "Parsing PDF vector layers…");
       try {
         const parsed = await parsePdfInBrowser(bytes);
@@ -49,23 +47,23 @@ export default function KernoStudioPage() {
         setDocument({
           mode: "pdf",
           filename,
-          activeSample: sampleId,
           pages: parsed.pages,
           pdfBytes: bytes,
           pdfLineBoxesByPage: parsed.lineBoxesByPage,
           boxesByPage,
         });
 
-        // Auto-fit zoom
         const first = parsed.pages[0];
         if (first && typeof window !== "undefined") {
-          const availH = Math.max(400, window.innerHeight - 130);
-          const availW = Math.max(320, window.innerWidth - (window.innerWidth >= 1024 ? 380 : 40));
+          const availH = Math.max(360, window.innerHeight - 140);
+          const availW = Math.max(
+            300,
+            window.innerWidth - (window.innerWidth >= 1024 ? 380 : 28)
+          );
           const fit = Math.min(availW / first.width, availH / first.height, 1.0);
-          setZoom(Math.max(0.35, Math.round(fit * 100) / 100));
+          setZoom(Math.max(0.3, Math.round(fit * 100) / 100));
         }
 
-        // If scanned PDF (0 native text on page 0), trigger dual-pass OCR automatically
         if (parsed.pages[0] && !parsed.pages[0].hasNativeText) {
           setScanning(true, "Scanned PDF detected — running dual-pass OCR…");
           const off = await dataUrlToCanvas(parsed.pages[0].imageDataUrl);
@@ -80,7 +78,8 @@ export default function KernoStudioPage() {
   );
 
   const loadRasterImage = useCallback(
-    async (dataUrl: string, filename: string, sampleId: SampleId | null) => {
+    async (dataUrl: string, filename: string) => {
+      setShowWelcome(false);
       setScanning(true, "Running dual-pass OCR…");
       try {
         const canvas = await dataUrlToCanvas(dataUrl);
@@ -98,17 +97,19 @@ export default function KernoStudioPage() {
         setDocument({
           mode: "image",
           filename,
-          activeSample: sampleId,
           pages: [page],
           pdfBytes: null,
           boxesByPage: { 0: [] },
         });
 
         if (typeof window !== "undefined") {
-          const availH = Math.max(400, window.innerHeight - 130);
-          const availW = Math.max(320, window.innerWidth - (window.innerWidth >= 1024 ? 380 : 40));
+          const availH = Math.max(360, window.innerHeight - 140);
+          const availW = Math.max(
+            300,
+            window.innerWidth - (window.innerWidth >= 1024 ? 380 : 28)
+          );
           const fit = Math.min(availW / canvas.width, availH / canvas.height, 1.0);
-          setZoom(Math.max(0.35, Math.round(fit * 100) / 100));
+          setZoom(Math.max(0.3, Math.round(fit * 100) / 100));
         }
 
         const granularity = useEditorStore.getState().granularity;
@@ -121,27 +122,11 @@ export default function KernoStudioPage() {
     [setDocument, setPageBoxes, setScanning, setZoom]
   );
 
-  const handleSelectSample = useCallback(
-    async (sample: SampleId) => {
-      if (sample === "invoice-pdf") {
-        const bytes = await generateSampleInvoicePdf();
-        await loadPdfBytes(bytes, "Kerno_Studio_Invoice_2026.pdf", "invoice-pdf");
-      } else if (sample === "editorial-poster") {
-        const url = generateEditorialPosterDataUrl();
-        await loadRasterImage(url, "Swiss_Form_Poster_2026.png", "editorial-poster");
-      } else {
-        const url = generateBistroMenuDataUrl();
-        await loadRasterImage(url, "Bistro_Kerno_Menu.png", "bistro-menu");
-      }
-    },
-    [loadPdfBytes, loadRasterImage]
-  );
-
   const handleOpenFile = useCallback(
     async (file: File) => {
       if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
         const buf = await file.arrayBuffer();
-        await loadPdfBytes(new Uint8Array(buf), file.name, null);
+        await loadPdfBytes(new Uint8Array(buf), file.name);
       } else {
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
@@ -149,7 +134,7 @@ export default function KernoStudioPage() {
           reader.onerror = reject;
           reader.readAsDataURL(file);
         });
-        await loadRasterImage(dataUrl, file.name, null);
+        await loadRasterImage(dataUrl, file.name);
       }
     },
     [loadPdfBytes, loadRasterImage]
@@ -178,23 +163,25 @@ export default function KernoStudioPage() {
     const state = useEditorStore.getState();
     const page = state.pages[state.currentPageIndex];
     if (!page || typeof window === "undefined") return;
-    const availH = Math.max(400, window.innerHeight - 130);
-    const availW = Math.max(320, window.innerWidth - (window.innerWidth >= 1024 ? 380 : 40));
+    const availH = Math.max(360, window.innerHeight - 140);
+    const availW = Math.max(
+      300,
+      window.innerWidth - (window.innerWidth >= 1024 ? 380 : 28)
+    );
     const fit = Math.min(availW / page.width, availH / page.height, 1.0);
-    setZoom(Math.max(0.35, Math.round(fit * 100) / 100));
+    setZoom(Math.max(0.3, Math.round(fit * 100) / 100));
     setPan(0, 0);
   }, [setPan, setZoom]);
 
-  // Initial mount: register ephemeral cleanup & load default Invoice PDF sample
+  // Register ephemeral cleanup on pagehide/beforeunload
   useEffect(() => {
-    const teardown = initEphemeralLifecycle();
-    void handleSelectSample("invoice-pdf");
-    return teardown;
-  }, [handleSelectSample]);
+    return initEphemeralLifecycle();
+  }, []);
 
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (showWelcome) return;
       const target = e.target as HTMLElement | null;
       const inInput =
         target &&
@@ -253,14 +240,23 @@ export default function KernoStudioPage() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deleteBox, handleFitZoom, redo, setTool, setZoom, undo]);
+  }, [deleteBox, handleFitZoom, redo, setTool, setZoom, showWelcome, undo]);
+
+  if (showWelcome) {
+    return (
+      <WelcomeScreen
+        onStartEditing={() => setShowWelcome(false)}
+        onOpenFile={handleOpenFile}
+      />
+    );
+  }
 
   return (
-    <div className="h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#ECECE9]">
+    <div className="h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#ECECE9] animate-kerno-scale-fade">
       <HeaderBar
-        onSelectSample={handleSelectSample}
         onOpenFile={handleOpenFile}
         onOpenExport={() => setExportOpen(true)}
+        onLogoClick={() => setShowWelcome(true)}
       />
 
       <main className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
@@ -277,7 +273,6 @@ export default function KernoStudioPage() {
         </CanvasStage>
         <InspectorSidebar
           getCanvas={() => sourceCanvasRef.current ?? canvasRef.current}
-          onSelectSample={handleSelectSample}
         />
       </main>
 

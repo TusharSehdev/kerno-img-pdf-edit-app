@@ -65,3 +65,51 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes kernoSvgDraw {
+  0% {
+    stroke-dashoffset: 280;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes kernoBlurFade {
+  0% {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0);
+  }
+}
+
+@keyframes kernoScaleFade {
+  0% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kerno-draw-path {
+  stroke-dasharray: 280;
+  stroke-dashoffset: 280;
+  animation: kernoSvgDraw 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-kerno-blur-fade {
+  opacity: 0;
+  animation: kernoBlurFade 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-kerno-scale-fade {
+  animation: kernoScaleFade 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
