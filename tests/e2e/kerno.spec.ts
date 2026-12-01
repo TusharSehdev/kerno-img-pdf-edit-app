@@ -37,7 +37,7 @@ test("Kerno studio loads Invoice PDF, switches Lines/Words, edits text, switches
 
   // Select a word from the Text tab and edit it
   await textTab.click();
-  const firstTextItem = page.locator("aside button").filter({ hasText: /KERNO|INVOICE|ATELIER/i }).first();
+  const firstTextItem = page.locator("aside button:visible").filter({ hasText: /KERNO|ATELIER/i }).first();
   await firstTextItem.click();
 
   const textarea = page.locator("#kerno-text-input");

@@ -9,6 +9,7 @@ import type { BoundingBox, TextBoxItem } from "@/types/editor";
 
 interface CanvasStageProps {
   onCanvasReady: (canvas: HTMLCanvasElement | null) => void;
+  onDropFile?: (file: File) => void;
 }
 
 type DragAction =
@@ -24,7 +25,7 @@ type DragAction =
     }
   | { kind: "marquee"; startX: number; startY: number; curX: number; curY: number };
 
-export function CanvasStage({ onCanvasReady }: CanvasStageProps) {
+export function CanvasStage({ onCanvasReady, onDropFile }: CanvasStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseImageRef = useRef<HTMLImageElement | null>(null);
@@ -253,6 +254,14 @@ export function CanvasStage({ onCanvasReady }: CanvasStageProps) {
   return (
     <div
       ref={stageRef}
+      onDragOver={(e) => {
+        e.preventDefault();
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const file = e.dataTransfer.files?.[0];
+        if (file && onDropFile) onDropFile(file);
+      }}
       onPointerDown={handleStagePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -431,7 +440,8 @@ function renderTextBoxOnCanvas(ctx: CanvasRenderingContext2D, item: TextBoxItem)
   ctx.fillStyle = safeColor;
   ctx.textBaseline = "top";
 
-  const lines = item.text.split("\n");
+  const rawText = item.font.uppercase ? item.text.toUpperCase() : item.text;
+  const lines = rawText.split("\n");
   const lineH = item.font.sizePx * item.font.lineHeight;
 
   lines.forEach((line, idx) => {

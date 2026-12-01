@@ -122,7 +122,8 @@ export async function exportVectorPdf(
       const newH = box.box.h / scale;
       const baselineY = ptHeight - box.box.y / scale - newH * 0.82;
 
-      pdfPage.drawText(box.text, {
+      const outText = box.font.uppercase ? box.text.toUpperCase() : box.text;
+      pdfPage.drawText(outText, {
         x: newX,
         y: baselineY,
         size: ptSize,

@@ -32,6 +32,39 @@ export function ensureGoogleFontLoaded(family: string): void {
 }
 
 /**
+ * Dynamically loads any Google Font by family name (e.g. "Syne", "Instrument Serif").
+ */
+export async function loadArbitraryGoogleFont(rawFamily: string): Promise<CustomFontEntry | null> {
+  if (typeof document === "undefined") return null;
+  const clean = sanitizeFontName(rawFamily, "");
+  if (!clean) return null;
+
+  const linkId = `kerno-gf-${clean.toLowerCase().replace(/\s+/g, "-")}`;
+  if (!document.getElementById(linkId)) {
+    const link = document.createElement("link");
+    link.id = linkId;
+    link.rel = "stylesheet";
+    link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(clean).replace(/%20/g, "+")}:ital,wght@0,400;0,600;0,700;1,400&display=swap`;
+    document.head.appendChild(link);
+  }
+  loadedGoogleFamilies.add(clean);
+
+  try {
+    await document.fonts.load(`16px "${clean}"`);
+  } catch {
+    // Font will still apply once stylesheet finishes loading
+  }
+
+  return {
+    id: `google::${clean.toLowerCase()}`,
+    family: clean,
+    weight: 400,
+    style: "normal",
+    source: "google",
+  };
+}
+
+/**
  * Parses an uploaded .ttf / .otf / .woff font file with opentype.js,
  * sanitizes its family name, registers it via the browser FontFace API,
  * and stores its raw bytes in RAM for @pdf-lib/fontkit embedding.

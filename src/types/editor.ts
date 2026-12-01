@@ -21,6 +21,7 @@ export interface FontStyleSpec {
   lineHeight: number;
   color: string;
   align: "left" | "center" | "right";
+  uppercase?: boolean;
 }
 
 export interface FinishEffects {

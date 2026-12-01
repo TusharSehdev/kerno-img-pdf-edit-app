@@ -7,22 +7,28 @@ import {
   AlignRight,
   ChevronDown,
   ChevronRight,
+  Italic,
+  Pipette,
   RotateCcw,
   Search,
-  Sparkles,
   Trash2,
   Type,
   Upload,
 } from "lucide-react";
 import { useEditorStore } from "@/store/useEditorStore";
 import { FONT_CATALOG } from "@/lib/font-match/fontCatalog";
-import { ensureGoogleFontLoaded, loadCustomFontFile } from "@/lib/font-match/customFonts";
+import {
+  ensureGoogleFontLoaded,
+  loadArbitraryGoogleFont,
+  loadCustomFontFile,
+} from "@/lib/font-match/customFonts";
 import { GlyphDiffPreview } from "@/components/GlyphDiffPreview";
 import { matchFontInWorker } from "@/workers/workerClient";
-import type { EraseMode, FontMatchResult, InspectorTab } from "@/types/editor";
+import type { EraseMode, FontMatchResult, InspectorTab, SampleId } from "@/types/editor";
 
 interface InspectorSidebarProps {
   getCanvas: () => HTMLCanvasElement | null;
+  onSelectSample: (sample: SampleId) => void;
 }
 
 const ERASE_MODES: Array<{ id: EraseMode; label: string }> = [
@@ -32,15 +38,18 @@ const ERASE_MODES: Array<{ id: EraseMode; label: string }> = [
   { id: "solid", label: "Solid" },
 ];
 
-export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
+export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebarProps) {
   const fontUploadRef = useRef<HTMLInputElement | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [googleFontInput, setGoogleFontInput] = useState("");
   const [effectsOpen, setEffectsOpen] = useState(false);
   const [matchingFont, setMatchingFont] = useState(false);
   const [matchDiff, setMatchDiff] = useState<FontMatchResult | null>(null);
 
   const activeTab = useEditorStore((s) => s.activeTab);
   const setActiveTab = useEditorStore((s) => s.setActiveTab);
+  const activeSample = useEditorStore((s) => s.activeSample);
+  const setTool = useEditorStore((s) => s.setTool);
   const boxesByPage = useEditorStore((s) => s.boxesByPage);
   const currentPageIndex = useEditorStore((s) => s.currentPageIndex);
   const selectedId = useEditorStore((s) => s.selectedId);
@@ -101,6 +110,19 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
     }
   };
 
+  const handleLoadGoogleFont = async () => {
+    const raw = googleFontInput.trim();
+    if (!raw) return;
+    const entry = await loadArbitraryGoogleFont(raw);
+    if (entry) {
+      addCustomFont(entry);
+      if (selected) {
+        updateBoxFont(selected.id, { family: entry.family });
+      }
+      setGoogleFontInput("");
+    }
+  };
+
   const allFontFamilies = [
     ...customFonts.map((f) => f.family),
     ...FONT_CATALOG.map((f) => f.family),
@@ -140,8 +162,44 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
 
       {/* Tab Body */}
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+        {/* Mobile Sample Switcher */}
+        <div className="flex lg:hidden items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#F8F8F7] p-0.5">
+          {(
+            [
+              { id: "invoice-pdf", label: "Invoice PDF" },
+              { id: "editorial-poster", label: "Poster" },
+              { id: "bistro-menu", label: "Menu" },
+            ] as Array<{ id: SampleId; label: string }>
+          ).map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => onSelectSample(s.id)}
+              className={`flex-1 py-1 text-[11px] font-medium rounded ${
+                activeSample === s.id
+                  ? "bg-[#FFFFFF] text-[#18181B] shadow-2xs"
+                  : "text-[#71717A]"
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
         {activeTab === "text" && (
           <div className="space-y-2.5">
+            {boxes.length > 0 && (
+              <div className="flex items-center justify-between text-[10px] text-[#71717A]">
+                <span>Source</span>
+                <span className="font-mono-tabular uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#F8F8F7] border border-[#E4E4E7]">
+                  {boxes[0].source === "pdf-native"
+                    ? "PDF Native"
+                    : boxes[0].source === "ocr-cv"
+                    ? "Local CV"
+                    : "Tesseract OCR"}
+                </span>
+              </div>
+            )}
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
@@ -410,6 +468,69 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
                     </select>
                   </div>
 
+                  {/* Dynamic Google Font loader */}
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={googleFontInput}
+                      onChange={(e) => setGoogleFontInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void handleLoadGoogleFont();
+                      }}
+                      placeholder="Load any Google Font (e.g. Syne)…"
+                      className="flex-1 rounded-md border border-[#E4E4E7] bg-[#F8F8F7] px-2 py-1 text-[11px] text-[#18181B] placeholder:text-[#A1A1AA] focus:outline-none focus:ring-1 focus:ring-[#2563EB] focus:bg-[#FFFFFF]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadGoogleFont()}
+                      className="rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#F8F8F7]"
+                    >
+                      Load
+                    </button>
+                  </div>
+
+                  {/* Italic, Uppercase, Align */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center rounded-md border border-[#E4E4E7] p-0.5 gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateBoxFont(selected.id, {
+                            style: selected.font.style === "italic" ? "normal" : "italic",
+                          })
+                        }
+                        title="Italic"
+                        aria-label="Toggle italic"
+                        aria-pressed={selected.font.style === "italic"}
+                        className={`p-1 rounded ${
+                          selected.font.style === "italic"
+                            ? "bg-[#F4F4F5] text-[#18181B]"
+                            : "text-[#71717A] hover:text-[#18181B]"
+                        }`}
+                      >
+                        <Italic className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateBoxFont(selected.id, {
+                            uppercase: !selected.font.uppercase,
+                          })
+                        }
+                        title="Uppercase"
+                        aria-label="Toggle uppercase"
+                        aria-pressed={Boolean(selected.font.uppercase)}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                          selected.font.uppercase
+                            ? "bg-[#F4F4F5] text-[#18181B]"
+                            : "text-[#71717A] hover:text-[#18181B]"
+                        }`}
+                      >
+                        AA
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-3 gap-2">
                     <label className="flex items-center justify-between rounded-md border border-[#E4E4E7] px-2 py-1 text-[11px] text-[#71717A]">
                       <span>Size</span>
@@ -478,6 +599,15 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
                       Color & Surface Erase
                     </span>
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setTool("eyedropper")}
+                        title="Sample color from canvas (I)"
+                        aria-label="Sample color from canvas"
+                        className="p-1 rounded border border-[#E4E4E7] text-[#71717A] hover:text-[#18181B]"
+                      >
+                        <Pipette className="w-3 h-3" />
+                      </button>
                       <input
                         type="color"
                         aria-label="Text color picker"

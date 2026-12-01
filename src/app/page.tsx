@@ -212,6 +212,13 @@ export default function KernoStudioPage() {
         return;
       }
 
+      if (mod && e.key.toLowerCase() === "y") {
+        if (inInput) return;
+        e.preventDefault();
+        redo();
+        return;
+      }
+
       if (mod && (e.key === "=" || e.key === "+")) {
         e.preventDefault();
         setZoom(useEditorStore.getState().zoom + 0.12);
@@ -260,8 +267,12 @@ export default function KernoStudioPage() {
           onCanvasReady={(c) => {
             canvasRef.current = c;
           }}
+          onDropFile={handleOpenFile}
         />
-        <InspectorSidebar getCanvas={() => canvasRef.current} />
+        <InspectorSidebar
+          getCanvas={() => canvasRef.current}
+          onSelectSample={handleSelectSample}
+        />
         <FloatingDock onScan={handleScanCurrentPage} onFitZoom={handleFitZoom} />
       </main>
 
