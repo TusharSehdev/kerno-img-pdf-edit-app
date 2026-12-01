@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+:root {
+  --kerno-mat: #ECECE9;
+  --kerno-dot: #D4D4D0;
+  --kerno-surface: #FFFFFF;
+  --kerno-border: #E4E4E7;
+  --kerno-ink: #18181B;
+  --kerno-muted: #71717A;
+  --kerno-tertiary: #A1A1AA;
+  --kerno-accent: #2563EB;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--kerno-mat);
+  color: var(--kerno-ink);
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.kerno-canvas-mat {
+  background-color: var(--kerno-mat);
+  background-image: radial-gradient(var(--kerno-dot) 1.15px, transparent 1.15px);
+  background-size: 20px 20px;
+}
+
+/* Subtle archival scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D4D4D8;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #A1A1AA;
+}

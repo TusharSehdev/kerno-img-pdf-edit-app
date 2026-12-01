@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect width="32" height="32" rx="7" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1.5"/>
+  <!-- Left kerning bracket & stem -->
+  <path d="M8.5 7.5H11V24.5H8.5" stroke="#18181B" stroke-width="2" stroke-linecap="square"/>
+  <rect x="10.25" y="7.5" width="2.25" height="17" fill="#18181B"/>
+  <!-- Geometric K arms -->
+  <path d="M13 16L21.5 7.5H24.2L15.8 16L24.2 24.5H21.5L13 16Z" fill="#18181B"/>
+  <!-- Swiss blue kerning alignment tick -->
+  <rect x="23" y="14.75" width="2.5" height="2.5" rx="0.5" fill="#2563EB"/>
+</svg>

@@ -1,0 +1,3074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kerno — Minimalist PDF &amp; Image Text Editor</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Anton&family=Archivo+Black&family=Arimo:ital,wght@0,400;0,600;0,700;1,400;1,700&family=Barlow+Condensed:wght@500;600;700&family=Bebas+Neue&family=Caladea:ital,wght@0,400;0,700;1,400;1,700&family=Carlito:ital,wght@0,400;0,700;1,400;1,700&family=Caveat:wght@500;700&family=Cinzel:wght@500;700&family=Cousine:ital,wght@0,400;0,700;1,400&family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Dancing+Script:wght@500;700&family=Fira+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,700&family=JetBrains+Mono:wght@400;500;600&family=Lato:ital,wght@0,400;0,700;0,900;1,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;0,900;1,400&family=Montserrat:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Open+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Oswald:wght@400;500;600;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Pacifico&family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,800;1,400;1,700&family=Poppins:ital,wght@0,400;0,600;0,700;1,400&family=Raleway:ital,wght@0,400;0,600;0,700;1,400&family=Roboto+Mono:ital,wght@0,400;0,500;0,700;1,400&family=Roboto+Slab:wght@400;600;700&family=Roboto:ital,wght@0,400;0,500;0,700;0,900;1,400&family=Space+Grotesk:wght@400;500;600;700&family=Tinos:ital,wght@0,400;0,700;1,400;1,700&family=Work+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f4f4f2;
+      color: #18181b;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    .studio-mat {
+      background-color: #ecece9;
+      background-image: radial-gradient(#d4d4d0 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #e4e4e7;
+      height: 3px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #18181b;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .subtle-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .subtle-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .subtle-scroll::-webkit-scrollbar-thumb {
+      background: #d4d4d8;
+      border-radius: 999px;
+    }
+    .subtle-scroll::-webkit-scrollbar-thumb:hover {
+      background: #a1a1aa;
+    }
+    details summary {
+      list-style: none;
+    }
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] .chevron-icon {
+      transform: rotate(180deg);
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-clean {
+      animation: spin 0.85s linear infinite;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col selection:bg-blue-600/15 selection:text-blue-900">
+  <!-- Minimal 48px Studio Header -->
+  <header class="h-12 bg-white border-b border-zinc-200 px-3 sm:px-4 flex items-center justify-between gap-3 shrink-0 z-30">
+    <!-- Left: Wordmark + Document Context -->
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="w-6 h-6 rounded-md bg-zinc-900 text-white flex items-center justify-center font-semibold text-xs tracking-tighter">K</span>
+        <span class="text-sm font-semibold tracking-tight text-zinc-900">Kerno</span>
+      </div>
+      <div class="h-4 w-px bg-zinc-200 hidden sm:block"></div>
+      <div class="hidden sm:flex items-center gap-1.5 min-w-0">
+        <span id="docModeBadge" class="px-1.5 py-0.5 rounded text-[10px] font-medium uppercase tracking-wider bg-zinc-100 text-zinc-600 border border-zinc-200 shrink-0">PDF</span>
+        <span id="docTitleLabel" class="text-xs text-zinc-500 truncate max-w-[160px] md:max-w-[220px]">Sample Invoice.pdf</span>
+      </div>
+      <!-- PDF Page Navigator (shown only for multi-page PDFs) -->
+      <div id="pdfPageNav" class="hidden flex items-center gap-1 bg-zinc-100 border border-zinc-200 rounded-md px-1 py-0.5 text-[11px] text-zinc-700 shrink-0">
+        <button id="prevPageBtn" type="button" class="p-0.5 rounded hover:bg-white disabled:opacity-35 transition" title="Previous Page">
+          <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+        </button>
+        <span id="pdfPageIndicator" class="font-mono-num px-1">1 / 1</span>
+        <button id="nextPageBtn" type="button" class="p-0.5 rounded hover:bg-white disabled:opacity-35 transition" title="Next Page">
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Center: Clean Sample Switcher -->
+    <nav class="hidden md:flex items-center gap-0.5 bg-zinc-100/90 p-0.5 rounded-lg border border-zinc-200/80 text-xs">
+      <button type="button" data-sample="pdf-invoice" class="sample-btn px-2.5 py-1 rounded-md bg-white text-zinc-900 font-medium shadow-sm transition">Invoice PDF</button>
+      <button type="button" data-sample="coffee" class="sample-btn px-2.5 py-1 rounded-md text-zinc-600 hover:text-zinc-900 transition">Editorial Poster</button>
+      <button type="button" data-sample="menu" class="sample-btn px-2.5 py-1 rounded-md text-zinc-600 hover:text-zinc-900 transition">Bistro Menu</button>
+    </nav>
+
+    <!-- Right: Essential Actions -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div class="hidden sm:flex items-center gap-0.5 mr-1">
+        <button id="undoBtn" type="button" title="Undo (Ctrl+Z)" disabled class="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none transition">
+          <i data-lucide="undo-2" class="w-4 h-4"></i>
+        </button>
+        <button id="redoBtn" type="button" title="Redo (Ctrl+Y)" disabled class="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none transition">
+          <i data-lucide="redo-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <button id="compareHoldBtn" type="button" title="Hold to compare original" class="px-2.5 py-1.5 rounded-md text-xs font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 border border-transparent hover:border-zinc-200 flex items-center gap-1.5 select-none transition">
+        <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+        <span class="hidden lg:inline">Original</span>
+      </button>
+
+      <label for="fileUploadInput" class="cursor-pointer px-2.5 py-1.5 rounded-md bg-white hover:bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-800 flex items-center gap-1.5 shadow-sm transition">
+        <i data-lucide="folder-open" class="w-3.5 h-3.5 text-zinc-500"></i>
+        <span>Open</span>
+      </label>
+      <input id="fileUploadInput" type="file" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" class="hidden" />
+
+      <button id="exportBtn" type="button" class="px-3 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 text-xs font-medium text-white flex items-center gap-1.5 shadow-sm transition">
+        <span>Export</span>
+        <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Studio Body -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+    <!-- Center Canvas Mat -->
+    <main class="flex-1 flex flex-col min-w-0 min-h-[380px] lg:min-h-0 relative">
+      <!-- Subtle Progress Strip (OCR / PDF Parsing) -->
+      <div id="statusProgressBar" class="hidden px-4 py-1.5 bg-white border-b border-zinc-200 flex items-center gap-2.5 text-xs text-zinc-600 z-20">
+        <i data-lucide="loader-2" class="w-3.5 h-3.5 text-blue-600 animate-spin-clean shrink-0"></i>
+        <span id="statusProgressText" class="truncate flex-1">Analyzing document...</span>
+        <span id="statusProgressPct" class="font-mono-num text-[11px] text-zinc-400">0%</span>
+        <div class="w-24 h-1 bg-zinc-100 rounded-full overflow-hidden">
+          <div id="statusProgressFill" class="h-full bg-blue-600 transition-all duration-150" style="width: 12%"></div>
+        </div>
+      </div>
+
+      <!-- Canvas Viewport -->
+      <div id="canvasViewport" class="flex-1 studio-mat relative overflow-auto flex items-center justify-center p-6 sm:p-10 pb-20">
+        <div id="canvasWrapper" class="relative inline-block bg-white shadow-[0_8px_30px_rgba(0,0,0,0.08)] ring-1 ring-black/5 select-none">
+          <canvas id="mainCanvas" class="block max-w-none cursor-crosshair"></canvas>
+          <canvas id="overlayCanvas" class="absolute inset-0 pointer-events-none"></canvas>
+        </div>
+
+        <!-- Minimal Floating Bottom Dock -->
+        <div class="fixed lg:absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 whitespace-nowrap bg-white/95 backdrop-blur border border-zinc-200/90 shadow-[0_4px_20px_rgba(0,0,0,0.08)] rounded-full px-2 py-1.5 text-xs">
+          <button id="toolSelectBtn" type="button" title="Select Text (S)" class="px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 bg-zinc-900 text-white transition">
+            <i data-lucide="type" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Select</span>
+          </button>
+          <button id="toolMoveBtn" type="button" title="Move Layer (V)" class="px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 transition">
+            <i data-lucide="move" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Move</span>
+          </button>
+          <button id="toolEyedropperBtn" type="button" title="Sample Color (I)" class="p-1.5 rounded-full text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 transition">
+            <i data-lucide="pipette" class="w-3.5 h-3.5"></i>
+          </button>
+
+          <div class="w-px h-4 bg-zinc-200 mx-1"></div>
+
+          <button id="autoDetectBtn" type="button" title="Scan for text regions" class="px-2.5 py-1 rounded-full font-medium text-zinc-700 hover:text-zinc-900 hover:bg-zinc-100 flex items-center gap-1.5 transition">
+            <i data-lucide="scan-text" class="w-3.5 h-3.5 text-blue-600"></i>
+            <span id="autoDetectLabel" class="hidden sm:inline">Scan</span>
+          </button>
+
+          <div class="flex items-center bg-zinc-100 rounded-full p-0.5 text-[11px] font-medium" role="group" aria-label="Detection granularity">
+            <button id="modeLinesBtn" type="button" class="px-2 py-0.5 rounded-full bg-white text-zinc-900 shadow-sm transition">Lines</button>
+            <button id="modeWordsBtn" type="button" class="px-2 py-0.5 rounded-full text-zinc-500 hover:text-zinc-900 transition">Words</button>
+          </div>
+
+          <button id="toggleBoxesBtn" type="button" title="Toggle detected text outlines" class="p-1.5 rounded-full text-blue-600 bg-blue-50 transition">
+            <i data-lucide="square-dashed" class="w-3.5 h-3.5"></i>
+          </button>
+
+          <div class="w-px h-4 bg-zinc-200 mx-1"></div>
+
+          <div class="flex items-center gap-0.5 text-zinc-600">
+            <button id="zoomOutBtn" type="button" class="w-6 h-6 rounded-full hover:bg-zinc-100 flex items-center justify-center transition" title="Zoom Out">-</button>
+            <button id="zoomResetBtn" type="button" class="px-1.5 h-6 rounded-full hover:bg-zinc-100 font-mono-num text-[11px] min-w-[38px] text-center transition" title="Fit to Screen">Fit</button>
+            <button id="zoomInBtn" type="button" class="w-6 h-6 rounded-full hover:bg-zinc-100 flex items-center justify-center transition" title="Zoom In">+</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Minimalist Right Inspector -->
+    <aside class="w-full lg:w-[336px] xl:w-[356px] bg-white border-t lg:border-t-0 lg:border-l border-zinc-200 flex flex-col shrink-0 max-h-[50vh] lg:max-h-none">
+      <!-- Clean Underline Tabs -->
+      <div class="grid grid-cols-3 border-b border-zinc-200 px-2 text-xs font-medium shrink-0">
+        <button id="tabDetectedBtn" type="button" class="py-2.5 flex items-center justify-center gap-1.5 text-zinc-900 border-b-2 border-zinc-900 transition">
+          <span>Text</span>
+          <span id="detectedCountBadge" class="font-mono-num text-[10px] text-zinc-500">0</span>
+        </button>
+        <button id="tabStyleBtn" type="button" class="py-2.5 flex items-center justify-center gap-1.5 text-zinc-400 hover:text-zinc-700 border-b-2 border-transparent transition">
+          <span>Inspector</span>
+        </button>
+        <button id="tabLayersBtn" type="button" class="py-2.5 flex items-center justify-center gap-1.5 text-zinc-400 hover:text-zinc-700 border-b-2 border-transparent transition">
+          <span>Edits</span>
+          <span id="layerCountBadge" class="font-mono-num text-[10px] text-zinc-400">0</span>
+        </button>
+      </div>
+
+      <!-- Mobile Sample Bar (only on small screens) -->
+      <div class="flex md:hidden items-center gap-1 px-4 py-2 border-b border-zinc-100 text-[11px] overflow-x-auto shrink-0">
+        <span class="text-zinc-400 mr-1">Samples:</span>
+        <button type="button" data-sample="pdf-invoice" class="sample-btn px-2 py-0.5 rounded bg-zinc-900 text-white shrink-0">Invoice PDF</button>
+        <button type="button" data-sample="coffee" class="sample-btn px-2 py-0.5 rounded bg-zinc-100 text-zinc-600 shrink-0">Poster</button>
+        <button type="button" data-sample="menu" class="sample-btn px-2 py-0.5 rounded bg-zinc-100 text-zinc-600 shrink-0">Menu</button>
+      </div>
+
+      <!-- Tab 1: Detected Text Regions -->
+      <div id="detectedPanel" class="flex-1 overflow-y-auto subtle-scroll p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <p id="detectionSourceLabel" class="text-[11px] font-medium text-zinc-500">PDF Native Metadata</p>
+          </div>
+          <button id="rescanBtn" type="button" class="text-[11px] font-medium text-zinc-600 hover:text-zinc-900 flex items-center gap-1 px-2 py-1 rounded hover:bg-zinc-100 transition">
+            <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+            <span>Rescan</span>
+          </button>
+        </div>
+        <div id="detectedList" class="space-y-1.5"></div>
+      </div>
+
+      <!-- Tab 2: Style & Typography Inspector -->
+      <div id="stylePanel" class="hidden flex-1 overflow-y-auto subtle-scroll p-4 space-y-5">
+        <!-- Empty State -->
+        <div id="noSelectionState" class="py-12 px-4 text-center space-y-2.5">
+          <div class="w-9 h-9 rounded-full bg-zinc-100 text-zinc-400 flex items-center justify-center mx-auto">
+            <i data-lucide="mouse-pointer-click" class="w-4 h-4"></i>
+          </div>
+          <p class="text-xs font-medium text-zinc-800">Click any text on the canvas</p>
+          <p class="text-[11px] text-zinc-400 leading-relaxed max-w-[220px] mx-auto">
+            Select a highlighted line to edit in place, or drag a box over any raster text to match its font.
+          </p>
+        </div>
+
+        <!-- Active Layer Inspector -->
+        <div id="activeLayerControls" class="hidden space-y-5">
+          <!-- Text Input -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="textInput" class="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Text</label>
+              <button id="deleteLayerBtn" type="button" class="text-[11px] text-zinc-400 hover:text-red-600 transition">Delete</button>
+            </div>
+            <textarea id="textInput" rows="2" placeholder="Enter replacement text..." class="w-full rounded-lg bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10 px-3 py-2 text-sm text-zinc-900 outline-none resize-y transition"></textarea>
+          </div>
+
+          <!-- Font Matching & Verification -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Typeface</span>
+              <div class="flex items-center gap-2">
+                <button id="reanalyzeBtn" type="button" class="text-[11px] text-zinc-500 hover:text-zinc-900 transition">Re-match</button>
+                <label for="customFontUpload" class="cursor-pointer text-[11px] text-blue-600 hover:text-blue-700 font-medium transition" title="Load local .ttf, .otf, or .woff font via OpenType.js">+ Font File</label>
+                <input id="customFontUpload" type="file" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
+              </div>
+            </div>
+
+            <!-- Match Status Summary -->
+            <div id="matchMetaBanner" class="px-2.5 py-2 rounded-lg bg-zinc-50 border border-zinc-200/80 text-[11px] text-zinc-600 flex items-center justify-between gap-2">
+              <span id="matchMetaText" class="truncate font-medium text-zinc-800">Matched font</span>
+              <span id="matchMethodBadge" class="font-mono-num text-[10px] text-zinc-400 shrink-0">Exact</span>
+            </div>
+
+            <!-- Glyph Alignment Diff (shown in Image mode for visual verification) -->
+            <div id="diffPreviewBox" class="hidden rounded-lg bg-zinc-900 p-2 space-y-1">
+              <div class="flex items-center justify-between text-[10px] text-zinc-400">
+                <span>Overlap (<span class="text-cyan-300">Orig</span> + <span class="text-fuchsia-300">Match</span> = <span class="text-white">White</span>)</span>
+                <span id="matchWordLabel" class="font-mono-num text-zinc-300 truncate max-w-[100px]"></span>
+              </div>
+              <canvas id="fontDiffCanvas" width="300" height="46" class="w-full h-[46px] rounded block"></canvas>
+            </div>
+
+            <!-- Ranked Suggestions -->
+            <div id="fontSuggestions" class="space-y-1"></div>
+
+            <!-- Full Font Selector -->
+            <select id="fontFamilySelect" class="w-full rounded-lg bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-blue-600 px-2.5 py-1.5 text-xs text-zinc-900 outline-none transition"></select>
+
+            <!-- Compact Google Font Loader -->
+            <div class="flex items-center gap-1.5">
+              <input id="googleFontInput" type="text" placeholder="Load any Google Font (e.g. Syne)..." class="flex-1 rounded-md bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-blue-600 px-2.5 py-1 text-[11px] text-zinc-900 placeholder-zinc-400 outline-none" />
+              <button id="loadGoogleFontBtn" type="button" class="px-2.5 py-1 rounded-md bg-zinc-100 hover:bg-zinc-200 text-[11px] font-medium text-zinc-700 transition">Add</button>
+            </div>
+          </div>
+
+          <!-- Core Typography Controls -->
+          <div class="space-y-3 pt-4 border-t border-zinc-100">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Typography</span>
+              <div class="flex items-center gap-0.5 bg-zinc-100 p-0.5 rounded-md">
+                <button id="toggleItalicBtn" type="button" title="Italic" class="w-6 h-6 rounded text-zinc-600 hover:text-zinc-900 flex items-center justify-center text-xs italic font-serif transition">I</button>
+                <button id="toggleUpperBtn" type="button" title="Uppercase" class="w-6 h-6 rounded text-zinc-600 hover:text-zinc-900 flex items-center justify-center text-[10px] font-semibold transition">AA</button>
+                <div class="w-px h-3.5 bg-zinc-200 mx-0.5"></div>
+                <button type="button" data-align="left" class="align-btn w-6 h-6 rounded text-zinc-600 hover:text-zinc-900 flex items-center justify-center transition" title="Left"><i data-lucide="align-left" class="w-3 h-3"></i></button>
+                <button type="button" data-align="center" class="align-btn w-6 h-6 rounded text-zinc-600 hover:text-zinc-900 flex items-center justify-center transition" title="Center"><i data-lucide="align-center" class="w-3 h-3"></i></button>
+                <button type="button" data-align="right" class="align-btn w-6 h-6 rounded text-zinc-600 hover:text-zinc-900 flex items-center justify-center transition" title="Right"><i data-lucide="align-right" class="w-3 h-3"></i></button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-x-4 gap-y-3">
+              <div class="space-y-1">
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-zinc-500">Size</span>
+                  <span id="fontSizeVal" class="font-mono-num text-zinc-800">24px</span>
+                </div>
+                <input id="fontSizeSlider" type="range" min="8" max="160" value="24" class="w-full" />
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-zinc-500">Weight</span>
+                  <span id="fontWeightVal" class="font-mono-num text-zinc-800">400</span>
+                </div>
+                <input id="fontWeightSlider" type="range" min="300" max="900" step="100" value="400" class="w-full" />
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-zinc-500">Tracking</span>
+                  <span id="letterSpacingVal" class="font-mono-num text-zinc-800">0px</span>
+                </div>
+                <input id="letterSpacingSlider" type="range" min="-6" max="24" step="0.5" value="0" class="w-full" />
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-zinc-500">Angle</span>
+                  <span id="rotationVal" class="font-mono-num text-zinc-800">0°</span>
+                </div>
+                <input id="rotationSlider" type="range" min="-45" max="45" step="0.5" value="0" class="w-full" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Color & Surface Erase -->
+          <div class="space-y-3 pt-4 border-t border-zinc-100">
+            <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-400 block">Color &amp; Surface</span>
+            <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-1 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5">
+                <input id="textColorPicker" type="color" value="#18181b" class="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0" />
+                <input id="textColorHex" type="text" value="#18181B" maxlength="7" class="w-full bg-transparent text-xs font-mono-num text-zinc-800 outline-none uppercase" />
+              </div>
+              <button id="pickColorInlineBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-xs font-medium text-zinc-700 flex items-center gap-1 transition" title="Sample color from document">
+                <i data-lucide="pipette" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="inpaintModeSelect" class="text-[11px] text-zinc-500 block">Background Erase</label>
+                <select id="inpaintModeSelect" class="w-full rounded-md bg-zinc-50 border border-zinc-200 px-2 py-1.5 text-xs text-zinc-800 outline-none">
+                  <option value="mask">Mask Diffusion</option>
+                  <option value="solid">Clean Paper / Solid</option>
+                  <option value="gradient">Smart Gradient</option>
+                  <option value="texture">Texture Patch</option>
+                  <option value="none">None (Overlay)</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-zinc-500">Erase Pad</span>
+                  <span id="inpaintPadVal" class="font-mono-num text-zinc-800">3px</span>
+                </div>
+                <input id="inpaintPadSlider" type="range" min="0" max="20" value="3" class="w-full mt-2" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Progressive Disclosure: Blending & Effects -->
+          <details class="pt-4 border-t border-zinc-100 group">
+            <summary class="flex items-center justify-between cursor-pointer text-[11px] font-medium uppercase tracking-wider text-zinc-400 hover:text-zinc-700 select-none">
+              <span>Finish &amp; Effects</span>
+              <i data-lucide="chevron-down" class="chevron-icon w-3.5 h-3.5 transition-transform"></i>
+            </summary>
+            <div class="pt-3 space-y-3">
+              <div class="grid grid-cols-3 gap-2.5">
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-zinc-500">Opacity</span>
+                    <span id="opacityVal" class="font-mono-num text-zinc-800">100%</span>
+                  </div>
+                  <input id="opacitySlider" type="range" min="15" max="100" value="100" class="w-full" />
+                </div>
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-zinc-500">Softness</span>
+                    <span id="blurVal" class="font-mono-num text-zinc-800">0px</span>
+                  </div>
+                  <input id="blurSlider" type="range" min="0" max="3" step="0.1" value="0" class="w-full" />
+                </div>
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-zinc-500">Grain</span>
+                    <span id="grainVal" class="font-mono-num text-zinc-800">0%</span>
+                  </div>
+                  <input id="grainSlider" type="range" min="0" max="45" value="0" class="w-full" />
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <label class="flex items-center gap-2 text-xs text-zinc-600 cursor-pointer">
+                  <input id="shadowToggle" type="checkbox" class="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900" />
+                  <span>Shadow</span>
+                </label>
+                <label class="flex items-center gap-2 text-xs text-zinc-600 cursor-pointer">
+                  <input id="strokeToggle" type="checkbox" class="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900" />
+                  <span>Outline</span>
+                </label>
+              </div>
+
+              <div id="shadowOptions" class="hidden grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-zinc-50 border border-zinc-200">
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] text-zinc-500">Color</span>
+                  <input id="shadowColorPicker" type="color" value="#000000" class="w-5 h-5 rounded bg-transparent border-0 cursor-pointer" />
+                </div>
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-zinc-500">Blur</span>
+                    <span id="shadowBlurVal" class="font-mono-num text-zinc-800">6px</span>
+                  </div>
+                  <input id="shadowBlurSlider" type="range" min="0" max="24" value="6" class="w-full" />
+                </div>
+              </div>
+
+              <div id="strokeOptions" class="hidden grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-zinc-50 border border-zinc-200">
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] text-zinc-500">Color</span>
+                  <input id="strokeColorPicker" type="color" value="#000000" class="w-5 h-5 rounded bg-transparent border-0 cursor-pointer" />
+                </div>
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-zinc-500">Width</span>
+                    <span id="strokeWidthVal" class="font-mono-num text-zinc-800">2px</span>
+                  </div>
+                  <input id="strokeWidthSlider" type="range" min="0.5" max="8" step="0.5" value="2" class="w-full" />
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <!-- Tab 3: Active Edits List -->
+      <div id="layersPanel" class="hidden flex-1 overflow-y-auto subtle-scroll p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium text-zinc-500">Non-destructive edits</span>
+          <button id="clearAllLayersBtn" type="button" class="text-[11px] text-zinc-400 hover:text-red-600 hidden transition">Clear All</button>
+        </div>
+        <div id="layersList" class="space-y-1.5"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Minimal Export Modal -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-zinc-950/35 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-xl bg-white border border-zinc-200 shadow-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-zinc-900">Export Document</h3>
+        <button id="closeExportModalBtn" type="button" class="text-zinc-400 hover:text-zinc-700 p-1 rounded-md hover:bg-zinc-100 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label for="exportFilename" class="text-[11px] font-medium text-zinc-500 block mb-1">Filename</label>
+          <input id="exportFilename" type="text" value="kerno-edited" class="w-full rounded-lg bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-blue-600 px-3 py-2 text-xs text-zinc-900 outline-none" />
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="exportFormatPdf" type="button" class="py-2 rounded-lg border border-zinc-900 bg-zinc-900 text-white text-xs font-medium transition">PDF</button>
+          <button id="exportFormatPng" type="button" class="py-2 rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-medium transition">PNG</button>
+          <button id="exportFormatJpg" type="button" class="py-2 rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-medium transition">JPG</button>
+        </div>
+        <p class="text-[11px] text-zinc-400">100% local in browser RAM. Nothing is uploaded or stored.</p>
+      </div>
+      <div class="flex items-center gap-2 pt-1">
+        <button id="copyImageBtn" type="button" class="flex-1 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-xs font-medium text-zinc-800 flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>Copy</span>
+        </button>
+        <button id="downloadImageBtn" type="button" class="flex-1 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs font-medium text-white flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>Download</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quiet Minimal Toast -->
+  <div id="toast" class="fixed bottom-16 lg:bottom-5 right-5 z-50 translate-y-10 opacity-0 pointer-events-none transition-all duration-200 px-3.5 py-2 rounded-lg bg-zinc-900 text-white text-xs font-medium shadow-lg flex items-center gap-2">
+    <span id="toastText">Saved</span>
+  </div>
+
+  <script>
+    (() => {
+      // Configure PDF.js worker (Mozilla pdfjs-dist v3.11.174)
+      if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js';
+      }
+
+      // =========================================================================
+      // 35-Font Open-Source Catalog (Includes Sejda-style Metric-Compatible Office Clones)
+      // =========================================================================
+      const FONT_LIBRARY = [
+        // Metric-Compatible Office & PDF Equivalents
+        { name: 'Arimo', category: 'sans', weights: [400, 600, 700], hasItalic: true, tag: 'Arial / Helvetica Metric' },
+        { name: 'Carlito', category: 'sans', weights: [400, 700], hasItalic: true, tag: 'Calibri Metric' },
+        { name: 'Caladea', category: 'serif', weights: [400, 700], hasItalic: true, tag: 'Cambria Metric' },
+        { name: 'Tinos', category: 'serif', weights: [400, 700], hasItalic: true, tag: 'Times New Roman Metric' },
+        { name: 'Cousine', category: 'mono', weights: [400, 700], hasItalic: true, tag: 'Courier New Metric' },
+        { name: 'Fira Sans', category: 'sans', weights: [400, 600, 700], hasItalic: true, tag: 'Trebuchet MS Metric' },
+        // Editorial & Classic Serifs
+        { name: 'Playfair Display', category: 'serif', weights: [400, 600, 700, 800], hasItalic: true, tag: 'Editorial Serif' },
+        { name: 'Merriweather', category: 'serif', weights: [400, 700, 900], hasItalic: true, tag: 'Classic Serif' },
+        { name: 'Lora', category: 'serif', weights: [400, 600, 700], hasItalic: true, tag: 'Warm Serif' },
+        { name: 'Libre Baskerville', category: 'serif', weights: [400, 700], hasItalic: true, tag: 'Book Serif' },
+        { name: 'PT Serif', category: 'serif', weights: [400, 700], hasItalic: true, tag: 'Transitional Serif' },
+        { name: 'Cinzel', category: 'serif', weights: [500, 700], hasItalic: false, tag: 'Roman Display' },
+        { name: 'Abril Fatface', category: 'serif', weights: [400], hasItalic: false, tag: 'High-Contrast Serif' },
+        { name: 'Roboto Slab', category: 'serif', weights: [400, 600, 700], hasItalic: false, tag: 'Slab Serif' },
+        { name: 'Georgia', category: 'serif', weights: [400, 700], hasItalic: true, tag: 'System Serif' },
+        // Geometric & Grotesque Sans-Serifs
+        { name: 'Inter', category: 'sans', weights: [400, 600, 700, 800], hasItalic: true, tag: 'UI Sans' },
+        { name: 'Roboto', category: 'sans', weights: [400, 500, 700, 900], hasItalic: true, tag: 'Neo-Grotesque' },
+        { name: 'Open Sans', category: 'sans', weights: [400, 600, 700], hasItalic: true, tag: 'Humanist Sans' },
+        { name: 'Lato', category: 'sans', weights: [400, 700, 900], hasItalic: true, tag: 'Clean Sans' },
+        { name: 'Montserrat', category: 'sans', weights: [400, 600, 700, 800], hasItalic: true, tag: 'Geometric Sans' },
+        { name: 'Poppins', category: 'sans', weights: [400, 600, 700], hasItalic: true, tag: 'Rounded Geometric' },
+        { name: 'DM Sans', category: 'sans', weights: [400, 500, 700], hasItalic: true, tag: 'Low-Contrast Sans' },
+        { name: 'Work Sans', category: 'sans', weights: [400, 600, 700], hasItalic: false, tag: 'Grotesque Sans' },
+        { name: 'Space Grotesk', category: 'sans', weights: [400, 600, 700], hasItalic: false, tag: 'Tech Sans' },
+        { name: 'Raleway', category: 'sans', weights: [400, 600, 700], hasItalic: true, tag: 'Elegant Sans' },
+        { name: 'Arial', category: 'sans', weights: [400, 700], hasItalic: true, tag: 'System Sans' },
+        // Condensed & Heavy Display
+        { name: 'Oswald', category: 'display', weights: [400, 500, 600, 700], hasItalic: false, tag: 'Condensed Display' },
+        { name: 'Barlow Condensed', category: 'display', weights: [500, 600, 700], hasItalic: false, tag: 'Narrow Display' },
+        { name: 'Bebas Neue', category: 'display', weights: [400], hasItalic: false, tag: 'Tall Poster' },
+        { name: 'Anton', category: 'display', weights: [400], hasItalic: false, tag: 'Impact Display' },
+        { name: 'Archivo Black', category: 'display', weights: [400], hasItalic: false, tag: 'Heavy Headline' },
+        // Monospace
+        { name: 'Roboto Mono', category: 'mono', weights: [400, 500, 700], hasItalic: true, tag: 'Monospace' },
+        { name: 'JetBrains Mono', category: 'mono', weights: [400, 500, 600], hasItalic: false, tag: 'Code Mono' },
+        // Script
+        { name: 'Dancing Script', category: 'script', weights: [500, 700], hasItalic: false, tag: 'Script' },
+        { name: 'Pacifico', category: 'script', weights: [400], hasItalic: false, tag: 'Brush' },
+        { name: 'Caveat', category: 'script', weights: [500, 700], hasItalic: false, tag: 'Handwritten' }
+      ];
+
+      // Sejda-style PDF Font Name -> Metric-Compatible Open-Source Equivalent Mapper
+      function mapPdfFontToWebFont(rawPdfFontName, pdfFontFamily = '') {
+        const clean = String(rawPdfFontName || '').replace(/^[A-Z]{6}\+/, ''); // Strip PDF subset prefix e.g. ABCDEF+Helvetica
+        const lower = (clean + ' ' + pdfFontFamily).toLowerCase();
+
+        const isBold = /bold|black|heavy|demi|semibold|700|800/.test(lower);
+        const isItalic = /italic|oblique|slant/.test(lower);
+        const weight = isBold ? 700 : 400;
+
+        let matched = 'Arimo';
+        if (/calibri|carlito/.test(lower)) matched = 'Carlito';
+        else if (/cambria|caladea/.test(lower)) matched = 'Caladea';
+        else if (/times|tinos|nimbusrom|serif/.test(lower) && !/sans/.test(lower)) matched = 'Tinos';
+        else if (/courier|cousine|consolas|mono/.test(lower)) matched = 'Cousine';
+        else if (/helvetica|arial|arimo|liberation.*sans|sans-serif/.test(lower)) matched = 'Arimo';
+        else if (/georgia/.test(lower)) matched = 'Merriweather';
+        else if (/verdana|tahoma|segoe/.test(lower)) matched = 'Open Sans';
+        else if (/trebuchet|fira/.test(lower)) matched = 'Fira Sans';
+        else if (/garamond|baskerville/.test(lower)) matched = 'Libre Baskerville';
+        else if (/playfair/.test(lower)) matched = 'Playfair Display';
+        else if (/montserrat/.test(lower)) matched = 'Montserrat';
+        else if (/roboto\s*slab/.test(lower)) matched = 'Roboto Slab';
+        else if (/roboto/.test(lower)) matched = 'Roboto';
+        else if (/inter/.test(lower)) matched = 'Inter';
+        else if (/lato/.test(lower)) matched = 'Lato';
+        else if (/poppins/.test(lower)) matched = 'Poppins';
+        else if (/oswald/.test(lower)) matched = 'Oswald';
+        else {
+          // Exact catalog check
+          const direct = FONT_LIBRARY.find(f => lower.includes(f.name.toLowerCase()));
+          if (direct) matched = direct.name;
+        }
+
+        return {
+          originalPdfFont: clean || 'Embedded Font',
+          fontFamily: matched,
+          fontWeight: weight,
+          italic: isItalic
+        };
+      }
+
+      // =========================================================================
+      // Application State (Supports both PDF Multi-Page & Raster Image Modes)
+      // =========================================================================
+      const state = {
+        mode: 'pdf', // 'pdf' | 'image'
+        docTitle: 'Sample Invoice.pdf',
+        pdfDoc: null,
+        pdfBytes: null, // Uint8Array for pdf-lib export
+        pdfPageCount: 1,
+        pdfCurrentPage: 1,
+        pdfRenderScale: 1.8,
+        pdfPageWidthPt: 595,
+        pdfPageHeightPt: 842,
+        pageLayers: {}, // { [pageNum]: Layer[] }
+
+        sourceCanvas: document.createElement('canvas'),
+        width: 900,
+        height: 600,
+        zoom: 'fit',
+        computedScale: 1,
+        tool: 'select',
+        granularity: 'lines', // 'lines' | 'words'
+        compareOriginal: false,
+        showDetectedBoxes: true,
+        hoveredBoxIdx: -1,
+        layers: [],
+        selectedLayerId: null,
+        detectedBoxes: [],
+        exportFormat: 'pdf',
+        history: [],
+        historyIndex: -1,
+        ocrWorker: null,
+        ocrRunId: 0,
+        isDragging: false,
+        dragMode: null,
+        dragStart: null,
+        dragCurrent: null,
+        dragLayerOrig: null
+      };
+
+      // DOM Elements
+      const mainCanvas = document.getElementById('mainCanvas');
+      const overlayCanvas = document.getElementById('overlayCanvas');
+      const fontDiffCanvas = document.getElementById('fontDiffCanvas');
+      const mainCtx = mainCanvas.getContext('2d', { willReadFrequently: true });
+      const overlayCtx = overlayCanvas.getContext('2d');
+      const canvasViewport = document.getElementById('canvasViewport');
+
+      const docModeBadge = document.getElementById('docModeBadge');
+      const docTitleLabel = document.getElementById('docTitleLabel');
+      const pdfPageNav = document.getElementById('pdfPageNav');
+      const prevPageBtn = document.getElementById('prevPageBtn');
+      const nextPageBtn = document.getElementById('nextPageBtn');
+      const pdfPageIndicator = document.getElementById('pdfPageIndicator');
+
+      const toolSelectBtn = document.getElementById('toolSelectBtn');
+      const toolMoveBtn = document.getElementById('toolMoveBtn');
+      const toolEyedropperBtn = document.getElementById('toolEyedropperBtn');
+      const autoDetectBtn = document.getElementById('autoDetectBtn');
+      const autoDetectLabel = document.getElementById('autoDetectLabel');
+      const modeLinesBtn = document.getElementById('modeLinesBtn');
+      const modeWordsBtn = document.getElementById('modeWordsBtn');
+      const toggleBoxesBtn = document.getElementById('toggleBoxesBtn');
+      const undoBtn = document.getElementById('undoBtn');
+      const redoBtn = document.getElementById('redoBtn');
+      const fileUploadInput = document.getElementById('fileUploadInput');
+      const compareHoldBtn = document.getElementById('compareHoldBtn');
+      const zoomOutBtn = document.getElementById('zoomOutBtn');
+      const zoomResetBtn = document.getElementById('zoomResetBtn');
+      const zoomInBtn = document.getElementById('zoomInBtn');
+
+      const statusProgressBar = document.getElementById('statusProgressBar');
+      const statusProgressText = document.getElementById('statusProgressText');
+      const statusProgressPct = document.getElementById('statusProgressPct');
+      const statusProgressFill = document.getElementById('statusProgressFill');
+
+      const tabDetectedBtn = document.getElementById('tabDetectedBtn');
+      const tabStyleBtn = document.getElementById('tabStyleBtn');
+      const tabLayersBtn = document.getElementById('tabLayersBtn');
+      const detectedPanel = document.getElementById('detectedPanel');
+      const stylePanel = document.getElementById('stylePanel');
+      const layersPanel = document.getElementById('layersPanel');
+      const detectedCountBadge = document.getElementById('detectedCountBadge');
+      const layerCountBadge = document.getElementById('layerCountBadge');
+      const detectionSourceLabel = document.getElementById('detectionSourceLabel');
+      const rescanBtn = document.getElementById('rescanBtn');
+      const detectedList = document.getElementById('detectedList');
+
+      const noSelectionState = document.getElementById('noSelectionState');
+      const activeLayerControls = document.getElementById('activeLayerControls');
+      const matchMetaText = document.getElementById('matchMetaText');
+      const matchMethodBadge = document.getElementById('matchMethodBadge');
+      const diffPreviewBox = document.getElementById('diffPreviewBox');
+      const matchWordLabel = document.getElementById('matchWordLabel');
+      const reanalyzeBtn = document.getElementById('reanalyzeBtn');
+
+      const textInput = document.getElementById('textInput');
+      const deleteLayerBtn = document.getElementById('deleteLayerBtn');
+      const fontFamilySelect = document.getElementById('fontFamilySelect');
+      const fontSuggestions = document.getElementById('fontSuggestions');
+      const customFontUpload = document.getElementById('customFontUpload');
+      const googleFontInput = document.getElementById('googleFontInput');
+      const loadGoogleFontBtn = document.getElementById('loadGoogleFontBtn');
+
+      const toggleItalicBtn = document.getElementById('toggleItalicBtn');
+      const toggleUpperBtn = document.getElementById('toggleUpperBtn');
+      const fontSizeSlider = document.getElementById('fontSizeSlider');
+      const fontSizeVal = document.getElementById('fontSizeVal');
+      const fontWeightSlider = document.getElementById('fontWeightSlider');
+      const fontWeightVal = document.getElementById('fontWeightVal');
+      const letterSpacingSlider = document.getElementById('letterSpacingSlider');
+      const letterSpacingVal = document.getElementById('letterSpacingVal');
+      const rotationSlider = document.getElementById('rotationSlider');
+      const rotationVal = document.getElementById('rotationVal');
+      const textColorPicker = document.getElementById('textColorPicker');
+      const textColorHex = document.getElementById('textColorHex');
+      const pickColorInlineBtn = document.getElementById('pickColorInlineBtn');
+      const inpaintModeSelect = document.getElementById('inpaintModeSelect');
+      const inpaintPadSlider = document.getElementById('inpaintPadSlider');
+      const inpaintPadVal = document.getElementById('inpaintPadVal');
+      const opacitySlider = document.getElementById('opacitySlider');
+      const opacityVal = document.getElementById('opacityVal');
+      const blurSlider = document.getElementById('blurSlider');
+      const blurVal = document.getElementById('blurVal');
+      const grainSlider = document.getElementById('grainSlider');
+      const grainVal = document.getElementById('grainVal');
+      const shadowToggle = document.getElementById('shadowToggle');
+      const shadowOptions = document.getElementById('shadowOptions');
+      const shadowColorPicker = document.getElementById('shadowColorPicker');
+      const shadowBlurSlider = document.getElementById('shadowBlurSlider');
+      const shadowBlurVal = document.getElementById('shadowBlurVal');
+      const strokeToggle = document.getElementById('strokeToggle');
+      const strokeOptions = document.getElementById('strokeOptions');
+      const strokeColorPicker = document.getElementById('strokeColorPicker');
+      const strokeWidthSlider = document.getElementById('strokeWidthSlider');
+      const strokeWidthVal = document.getElementById('strokeWidthVal');
+
+      const layersList = document.getElementById('layersList');
+      const clearAllLayersBtn = document.getElementById('clearAllLayersBtn');
+
+      const exportBtn = document.getElementById('exportBtn');
+      const exportModal = document.getElementById('exportModal');
+      const closeExportModalBtn = document.getElementById('closeExportModalBtn');
+      const exportFilename = document.getElementById('exportFilename');
+      const exportFormatPdf = document.getElementById('exportFormatPdf');
+      const exportFormatPng = document.getElementById('exportFormatPng');
+      const exportFormatJpg = document.getElementById('exportFormatJpg');
+      const copyImageBtn = document.getElementById('copyImageBtn');
+      const downloadImageBtn = document.getElementById('downloadImageBtn');
+
+      // =========================================================================
+      // Utilities & Security Sanitizers
+      // =========================================================================
+      let toastTimer = null;
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toastText').textContent = msg;
+        toast.classList.remove('translate-y-10', 'opacity-0', 'pointer-events-none');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.add('translate-y-10', 'opacity-0', 'pointer-events-none');
+        }, 2500);
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function rgbToHex(r, g, b) {
+        return '#' + [r, g, b].map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+      }
+
+      function hexToRgbNorm(hex) {
+        const clean = sanitizeHexColor(hex).slice(1);
+        return {
+          r: parseInt(clean.slice(0, 2), 16) / 255,
+          g: parseInt(clean.slice(2, 4), 16) / 255,
+          b: parseInt(clean.slice(4, 6), 16) / 255
+        };
+      }
+
+      function colorDist(c1, c2) {
+        const dr = c1.r - c2.r, dg = c1.g - c2.g, db = c1.b - c2.b;
+        return Math.sqrt(dr * dr + dg * dg + db * db);
+      }
+
+      function median(arr) {
+        if (!arr.length) return 0;
+        const s = [...arr].sort((a, b) => a - b);
+        const mid = Math.floor(s.length / 2);
+        return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+      }
+
+      function uid() {
+        return 'layer_' + Math.random().toString(36).slice(2, 9);
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      }
+
+      function sanitizeFontName(name) {
+        const cleaned = String(name || '').replace(/[^A-Za-z0-9 \-_.]/g, '').trim().slice(0, 64);
+        return cleaned || 'Arimo';
+      }
+
+      function sanitizeHexColor(hex) {
+        return /^#[0-9a-fA-F]{6}$/.test(String(hex || '')) ? String(hex).toUpperCase() : '#18181B';
+      }
+
+      function getSelectedLayer() {
+        return state.layers.find(l => l.id === state.selectedLayerId) || null;
+      }
+
+      function boxIoU(a, b) {
+        const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+        const x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
+        const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+        return inter / Math.max(1, a.w * a.h + b.w * b.h - inter);
+      }
+
+      function setProgress(visible, text, pct) {
+        statusProgressBar.classList.toggle('hidden', !visible);
+        if (visible) {
+          statusProgressText.textContent = text;
+          const p = clamp(Math.round(pct), 0, 100);
+          statusProgressPct.textContent = p + '%';
+          statusProgressFill.style.width = Math.max(6, p) + '%';
+        }
+      }
+
+      // =========================================================================
+      // History (Undo / Redo)
+      // =========================================================================
+      function pushHistory() {
+        const snapshot = JSON.stringify({
+          layers: state.layers,
+          selectedLayerId: state.selectedLayerId
+        });
+        if (state.historyIndex < state.history.length - 1) {
+          state.history = state.history.slice(0, state.historyIndex + 1);
+        }
+        state.history.push(snapshot);
+        if (state.history.length > 40) state.history.shift();
+        state.historyIndex = state.history.length - 1;
+        if (state.mode === 'pdf') state.pageLayers[state.pdfCurrentPage] = state.layers;
+        updateHistoryButtons();
+      }
+
+      function restoreHistory(idx) {
+        if (idx < 0 || idx >= state.history.length) return;
+        state.historyIndex = idx;
+        const parsed = JSON.parse(state.history[idx]);
+        state.layers = parsed.layers;
+        state.selectedLayerId = parsed.selectedLayerId;
+        if (state.mode === 'pdf') state.pageLayers[state.pdfCurrentPage] = state.layers;
+        updateHistoryButtons();
+        syncInspectorUI();
+        renderLayersList();
+        renderAll();
+      }
+
+      function updateHistoryButtons() {
+        undoBtn.disabled = state.historyIndex <= 0;
+        redoBtn.disabled = state.historyIndex >= state.history.length - 1;
+      }
+
+      // =========================================================================
+      // SEJDA-STYLE NATIVE PDF ENGINE (PDF.js Metadata Extraction + pdf-lib Export)
+      // =========================================================================
+      async function generateBuiltInSamplePdf() {
+        if (!window.PDFLib || !window.pdfjsLib) {
+          generateSampleImage('coffee');
+          return;
+        }
+        setProgress(true, 'Preparing sample PDF document...', 25);
+        try {
+          const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+          const pdfDoc = await PDFDocument.create();
+          const page = pdfDoc.addPage([595, 760]);
+
+          const helvBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+          const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
+          const times = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+          const timesItalic = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
+          const courier = await pdfDoc.embedFont(StandardFonts.Courier);
+
+          // Crisp archival invoice layout
+          page.drawRectangle({ x: 0, y: 0, width: 595, height: 760, color: rgb(1, 1, 1) });
+          page.drawRectangle({ x: 48, y: 650, width: 499, height: 1.5, color: rgb(0.1, 0.1, 0.12) });
+
+          page.drawText('ATELIER NORDIC DESIGN', { x: 48, y: 696, size: 22, font: helvBold, color: rgb(0.09, 0.09, 0.11) });
+          page.drawText('INVOICE #INV-2026-0418', { x: 48, y: 668, size: 11, font: courier, color: rgb(0.38, 0.4, 0.45) });
+          page.drawText('DATE: DECEMBER 01, 2026', { x: 375, y: 668, size: 11, font: courier, color: rgb(0.38, 0.4, 0.45) });
+
+          page.drawText('Prepared For', { x: 48, y: 612, size: 10, font: helvBold, color: rgb(0.45, 0.45, 0.5) });
+          page.drawText('Clara Lindqvist — Studio Meridian', { x: 48, y: 590, size: 14, font: times, color: rgb(0.1, 0.1, 0.12) });
+          page.drawText('420 Market Street, Suite 800, San Francisco', { x: 48, y: 570, size: 11, font: timesItalic, color: rgb(0.35, 0.37, 0.42) });
+
+          // Table header
+          page.drawRectangle({ x: 48, y: 505, width: 499, height: 28, color: rgb(0.96, 0.96, 0.97) });
+          page.drawText('DESCRIPTION', { x: 60, y: 515, size: 10, font: helvBold, color: rgb(0.25, 0.25, 0.28) });
+          page.drawText('AMOUNT', { x: 475, y: 515, size: 10, font: helvBold, color: rgb(0.25, 0.25, 0.28) });
+
+          const rows = [
+            ['Brand Typography & Identity System', '$3,200.00'],
+            ['Editorial Print Layout (24 Pages)', '$1,850.00'],
+            ['Web Design System & Component Kit', '$2,400.00']
+          ];
+          rows.forEach(([desc, amt], idx) => {
+            const y = 468 - idx * 46;
+            page.drawText(desc, { x: 60, y, size: 12, font: helv, color: rgb(0.12, 0.12, 0.14) });
+            page.drawText(amt, { x: 468, y, size: 12, font: courier, color: rgb(0.12, 0.12, 0.14) });
+            page.drawRectangle({ x: 48, y: y - 16, width: 499, height: 0.75, color: rgb(0.9, 0.9, 0.92) });
+          });
+
+          page.drawText('TOTAL DUE', { x: 355, y: 315, size: 12, font: helvBold, color: rgb(0.1, 0.1, 0.12) });
+          page.drawText('$7,450.00', { x: 455, y: 315, size: 16, font: helvBold, color: rgb(0.14, 0.38, 0.92) });
+
+          page.drawText('Payment due within 14 days. Thank you for your partnership.', {
+            x: 48, y: 230, size: 11, font: timesItalic, color: rgb(0.45, 0.45, 0.5)
+          });
+
+          const bytes = await pdfDoc.save();
+          await loadPdfFromBytes(bytes, 'Sample Invoice.pdf');
+          highlightSampleButton('pdf-invoice');
+        } catch {
+          setProgress(false, '', 0);
+          generateSampleImage('coffee');
+        }
+      }
+
+      async function loadPdfFromBytes(uint8Array, filename) {
+        if (!window.pdfjsLib) {
+          showToast('PDF.js unavailable — upload a PNG or JPG image instead');
+          return;
+        }
+        setProgress(true, 'Parsing PDF structure & font metadata...', 35);
+        try {
+          const copyForPdfLib = new Uint8Array(uint8Array);
+          const loadingTask = window.pdfjsLib.getDocument({ data: new Uint8Array(uint8Array) });
+          const pdf = await loadingTask.promise;
+
+          state.mode = 'pdf';
+          state.docTitle = filename || 'Document.pdf';
+          state.pdfDoc = pdf;
+          state.pdfBytes = copyForPdfLib;
+          state.pdfPageCount = pdf.numPages;
+          state.pdfCurrentPage = 1;
+          state.pageLayers = {};
+          state.layers = [];
+          state.selectedLayerId = null;
+          state.detectedBoxes = [];
+          state.zoom = 'fit';
+
+          updateModeUI();
+          await renderPdfPage(1);
+          setExportFormat('pdf');
+          setProgress(false, '', 100);
+          showToast(`Loaded PDF (${pdf.numPages} page${pdf.numPages > 1 ? 's' : ''}) — exact font metadata extracted`);
+        } catch {
+          setProgress(false, '', 0);
+          showToast('Could not parse PDF — try another PDF or image');
+        }
+      }
+
+      async function renderPdfPage(pageNum) {
+        if (!state.pdfDoc) return;
+        // Save current page's layers before switching
+        state.pageLayers[state.pdfCurrentPage] = state.layers;
+        state.pdfCurrentPage = clamp(pageNum, 1, state.pdfPageCount);
+        state.layers = state.pageLayers[state.pdfCurrentPage] || [];
+        state.selectedLayerId = null;
+
+        const page = await state.pdfDoc.getPage(state.pdfCurrentPage);
+        const baseViewport = page.getViewport({ scale: 1 });
+        state.pdfPageWidthPt = baseViewport.width;
+        state.pdfPageHeightPt = baseViewport.height;
+
+        // Render high-DPI canvas (~1100px wide for crisp typography)
+        const scale = clamp(1080 / baseViewport.width, 1.4, 2.2);
+        state.pdfRenderScale = scale;
+        const viewport = page.getViewport({ scale });
+
+        state.sourceCanvas.width = Math.round(viewport.width);
+        state.sourceCanvas.height = Math.round(viewport.height);
+        const sctx = state.sourceCanvas.getContext('2d', { willReadFrequently: true });
+        sctx.fillStyle = '#ffffff';
+        sctx.fillRect(0, 0, state.sourceCanvas.width, state.sourceCanvas.height);
+
+        await page.render({ canvasContext: sctx, viewport }).promise;
+
+        state.width = state.sourceCanvas.width;
+        state.height = state.sourceCanvas.height;
+        mainCanvas.width = state.width;
+        mainCanvas.height = state.height;
+        overlayCanvas.width = state.width;
+        overlayCanvas.height = state.height;
+
+        // Extract exact native PDF text items, coordinates, and font metadata (Sejda-style!)
+        const textContent = await page.getTextContent();
+        const styles = textContent.styles || {};
+        const rawBoxes = [];
+
+        for (const item of textContent.items || []) {
+          const str = (item.str || '').trim();
+          if (!str) continue;
+          const tx = window.pdfjsLib.Util.transform(viewport.transform, item.transform);
+          const fontHeight = Math.hypot(tx[2], tx[3]);
+          const fontWidth = item.width * scale;
+          if (fontHeight < 6 || fontWidth < 4) continue;
+
+          const x = tx[4];
+          const baselineY = tx[5];
+          const y = baselineY - fontHeight * 0.88;
+          const h = fontHeight * 1.15;
+          const styleInfo = styles[item.fontName] || {};
+
+          // Try to resolve actual PostScript font name from PDF commonObjs if loaded
+          let realPdfFont = styleInfo.fontFamily || item.fontName || '';
+          try {
+            if (page.commonObjs && page.commonObjs.has(item.fontName)) {
+              const fontObj = page.commonObjs.get(item.fontName);
+              if (fontObj && fontObj.name) realPdfFont = fontObj.name;
+            }
+          } catch {
+            // Fall back to styleInfo.fontFamily
+          }
+
+          rawBoxes.push({
+            x: clamp(x - 3, 0, state.width - 8),
+            y: clamp(y - 2, 0, state.height - 8),
+            w: clamp(fontWidth + 6, 12, state.width - Math.max(0, x - 3)),
+            h: clamp(h + 4, 12, state.height - Math.max(0, y - 2)),
+            text: str,
+            pdfFontName: realPdfFont,
+            pdfFontFamily: styleInfo.fontFamily || '',
+            pdfFontSizePx: Math.round(fontHeight),
+            confidence: 100,
+            source: 'PDF Native'
+          });
+        }
+
+        // Merge adjacent horizontal fragments on the same baseline with the same font into clean lines first
+        rawBoxes.sort((a, b) => Math.abs(a.y - b.y) < 6 ? a.x - b.x : a.y - b.y);
+        const mergedLines = [];
+        for (const b of rawBoxes) {
+          const prev = mergedLines[mergedLines.length - 1];
+          if (
+            prev &&
+            Math.abs(prev.y - b.y) < Math.max(5, prev.h * 0.35) &&
+            Math.abs(prev.pdfFontSizePx - b.pdfFontSizePx) <= 2 &&
+            prev.pdfFontName === b.pdfFontName &&
+            (b.x - (prev.x + prev.w)) < Math.max(14, prev.pdfFontSizePx * 0.8) &&
+            (b.x - (prev.x + prev.w)) > -8
+          ) {
+            const gap = b.x - (prev.x + prev.w);
+            prev.text += (gap > 2 ? ' ' : '') + b.text;
+            prev.w = Math.max(prev.w, (b.x + b.w) - prev.x);
+            prev.h = Math.max(prev.h, b.h);
+          } else {
+            mergedLines.push({ ...b });
+          }
+        }
+
+        // If Words granularity is active, split each line into individual word boxes proportionally
+        let finalBoxes = mergedLines;
+        if (state.granularity === 'words') {
+          finalBoxes = [];
+          const mctx = document.createElement('canvas').getContext('2d');
+          for (const line of mergedLines) {
+            const mapped = mapPdfFontToWebFont(line.pdfFontName, line.pdfFontFamily);
+            mctx.font = `${mapped.italic ? 'italic ' : ''}${mapped.fontWeight} ${line.pdfFontSizePx}px "${mapped.fontFamily}", sans-serif`;
+            const tokens = line.text.match(/\S+|\s+/g) || [line.text];
+            const totalMeasure = Math.max(1, mctx.measureText(line.text).width);
+            const innerW = Math.max(4, line.w - 6);
+            let cursor = 0;
+            for (const tok of tokens) {
+              const tw = mctx.measureText(tok).width;
+              if (tok.trim()) {
+                const wx = line.x + 3 + (cursor / totalMeasure) * innerW;
+                const ww = Math.max(10, (tw / totalMeasure) * innerW);
+                finalBoxes.push({
+                  ...line,
+                  x: clamp(wx - 2, 0, state.width - 8),
+                  w: clamp(ww + 4, 12, state.width - Math.max(0, wx - 2)),
+                  text: tok.trim()
+                });
+              }
+              cursor += tw;
+            }
+          }
+        }
+
+        state.detectedBoxes = finalBoxes;
+        pdfPageIndicator.textContent = `${state.pdfCurrentPage} / ${state.pdfPageCount}`;
+        prevPageBtn.disabled = state.pdfCurrentPage <= 1;
+        nextPageBtn.disabled = state.pdfCurrentPage >= state.pdfPageCount;
+
+        if (finalBoxes.length > 0) {
+          detectionSourceLabel.textContent = `PDF Native Metadata · ${finalBoxes.length} ${state.granularity}`;
+        } else {
+          // Scanned PDF with zero embedded text -> automatically fall back to Tesseract OCR!
+          detectionSourceLabel.textContent = 'Scanned PDF detected · Running OCR';
+          runAutoDetectOCR();
+        }
+
+        state.history = [];
+        state.historyIndex = -1;
+        pushHistory();
+        applyZoom();
+        syncInspectorUI();
+        renderDetectedList();
+        renderLayersList();
+        renderAll();
+      }
+
+      // =========================================================================
+      // Built-in Raster Sample Images
+      // =========================================================================
+      function addSubtleGrain(ctx, w, h, amount) {
+        const img = ctx.getImageData(0, 0, w, h);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const n = (Math.random() - 0.5) * amount;
+          d[i] = clamp(d[i] + n, 0, 255);
+          d[i + 1] = clamp(d[i + 1] + n, 0, 255);
+          d[i + 2] = clamp(d[i + 2] + n, 0, 255);
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+
+      function highlightSampleButton(sampleKey) {
+        document.querySelectorAll('.sample-btn').forEach(btn => {
+          const active = btn.dataset.sample === sampleKey;
+          if (btn.closest('nav')) {
+            btn.className = active
+              ? 'sample-btn px-2.5 py-1 rounded-md bg-white text-zinc-900 font-medium shadow-sm transition'
+              : 'sample-btn px-2.5 py-1 rounded-md text-zinc-600 hover:text-zinc-900 transition';
+          } else {
+            btn.className = active
+              ? 'sample-btn px-2 py-0.5 rounded bg-zinc-900 text-white shrink-0'
+              : 'sample-btn px-2 py-0.5 rounded bg-zinc-100 text-zinc-600 shrink-0';
+          }
+        });
+      }
+
+      function updateModeUI() {
+        const isPdf = state.mode === 'pdf';
+        docModeBadge.textContent = isPdf ? 'PDF' : 'IMG';
+        docTitleLabel.textContent = state.docTitle;
+        pdfPageNav.classList.toggle('hidden', !isPdf || state.pdfPageCount <= 1);
+
+        autoDetectLabel.textContent = isPdf ? 'Re-read PDF' : 'Scan OCR';
+      }
+
+      function generateSampleImage(sampleKey) {
+        state.mode = 'image';
+        state.pdfDoc = null;
+        state.pdfBytes = null;
+        state.docTitle = sampleKey === 'coffee' ? 'Editorial Poster.png' : 'Bistro Menu.png';
+        state.layers = [];
+        state.selectedLayerId = null;
+        state.detectedBoxes = [];
+        state.hoveredBoxIdx = -1;
+
+        const c = state.sourceCanvas;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+
+        if (sampleKey === 'coffee') {
+          c.width = 900; c.height = 600;
+          const grad = ctx.createLinearGradient(0, 0, 900, 600);
+          grad.addColorStop(0, '#1e1612'); grad.addColorStop(0.55, '#2c1e17'); grad.addColorStop(1, '#17100c');
+          ctx.fillStyle = grad; ctx.fillRect(0, 0, 900, 600);
+
+          const rad = ctx.createRadialGradient(700, 290, 20, 700, 290, 260);
+          rad.addColorStop(0, 'rgba(217, 155, 82, 0.24)'); rad.addColorStop(1, 'rgba(217, 155, 82, 0)');
+          ctx.fillStyle = rad; ctx.fillRect(0, 0, 900, 600);
+
+          ctx.strokeStyle = 'rgba(217, 155, 82, 0.45)'; ctx.lineWidth = 2; ctx.strokeRect(28, 28, 844, 544);
+
+          ctx.fillStyle = '#d99b52'; ctx.font = '600 18px "Montserrat", sans-serif';
+          ctx.fillText('SMALL BATCH ROASTERY · EST. 2018', 70, 115);
+
+          ctx.fillStyle = '#f8efe2'; ctx.font = '700 68px "Playfair Display", serif';
+          ctx.fillText('AUTUMN', 68, 225);
+          ctx.fillText('ESPRESSO', 68, 305);
+
+          ctx.fillStyle = '#cbb8a3'; ctx.font = '400 23px "Lora", serif';
+          ctx.fillText('Notes of toasted hazelnut & dark cocoa', 70, 368);
+
+          ctx.fillStyle = '#d99b52';
+          ctx.beginPath(); ctx.roundRect(70, 425, 240, 56, 8); ctx.fill();
+          ctx.fillStyle = '#1a120d'; ctx.font = '700 26px "Oswald", sans-serif';
+          ctx.textAlign = 'center'; ctx.fillText('SPECIAL  $4.50', 190, 463); ctx.textAlign = 'left';
+
+          ctx.fillStyle = '#9c8570'; ctx.font = '500 16px "Roboto Mono", monospace';
+          ctx.fillText('OPEN DAILY  07:00 - 19:00', 70, 535);
+          addSubtleGrain(ctx, 900, 600, 12);
+        } else {
+          c.width = 900; c.height = 600;
+          const grad = ctx.createLinearGradient(0, 0, 0, 600);
+          grad.addColorStop(0, '#f7f1e3'); grad.addColorStop(1, '#ede3ce');
+          ctx.fillStyle = grad; ctx.fillRect(0, 0, 900, 600);
+
+          ctx.strokeStyle = '#6d5d4b'; ctx.lineWidth = 2; ctx.strokeRect(32, 32, 836, 536);
+          ctx.lineWidth = 1; ctx.strokeRect(40, 40, 820, 520);
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#8c4a2f'; ctx.font = '700 32px "Dancing Script", cursive';
+          ctx.fillText('Chef’s Weekend Selection', 450, 102);
+
+          ctx.fillStyle = '#241e18'; ctx.font = '800 56px "Playfair Display", serif';
+          ctx.fillText('LA MAISON BISTRO', 450, 172);
+
+          ctx.strokeStyle = '#b09a7f';
+          ctx.beginPath(); ctx.moveTo(220, 198); ctx.lineTo(680, 198); ctx.stroke();
+
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#241e18'; ctx.font = '700 28px "Merriweather", serif';
+          ctx.fillText('Truffle Mushroom Risotto', 96, 275);
+          ctx.fillText('Wood-Fired Sea Bass', 96, 365);
+          ctx.fillText('Roasted Fig Tartlet', 96, 455);
+
+          ctx.fillStyle = '#6d5d4b'; ctx.font = 'italic 400 18px "Lora", serif';
+          ctx.fillText('Aged parmesan, wild thyme, crisp shallots', 96, 305);
+          ctx.fillText('Lemon caper butter, charred asparagus', 96, 395);
+          ctx.fillText('Honey mascarpone, toasted pistachios', 96, 485);
+
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#8c4a2f'; ctx.font = '700 28px "Oswald", sans-serif';
+          ctx.fillText('$24', 804, 275); ctx.fillText('$32', 804, 365); ctx.fillText('$14', 804, 455);
+          ctx.textAlign = 'left';
+          addSubtleGrain(ctx, 900, 600, 14);
+        }
+
+        state.width = c.width; state.height = c.height;
+        mainCanvas.width = state.width; mainCanvas.height = state.height;
+        overlayCanvas.width = state.width; overlayCanvas.height = state.height;
+
+        highlightSampleButton(sampleKey);
+        updateModeUI();
+        setExportFormat('png');
+        state.history = []; state.historyIndex = -1;
+        pushHistory();
+        applyZoom();
+        syncInspectorUI();
+        renderLayersList();
+        renderDetectedList();
+        renderAll();
+        runAutoDetectOCR();
+      }
+
+      // =========================================================================
+      // Tesseract.js v5 Dual-Pass OCR Engine (with Local CV Fallback)
+      // =========================================================================
+      function createPreprocessedCanvas(invert) {
+        const w = state.width, h = state.height;
+        const tmp = document.createElement('canvas');
+        tmp.width = w; tmp.height = h;
+        const tctx = tmp.getContext('2d', { willReadFrequently: true });
+        tctx.drawImage(state.sourceCanvas, 0, 0);
+        const img = tctx.getImageData(0, 0, w, h);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          let lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (invert) lum = 255 - lum;
+          lum = clamp((lum - 128) * 1.25 + 128, 0, 255);
+          d[i] = d[i + 1] = d[i + 2] = lum;
+        }
+        tctx.putImageData(img, 0, 0);
+        return tmp;
+      }
+
+      async function getTesseractWorker() {
+        if (state.ocrWorker) return state.ocrWorker;
+        if (!window.Tesseract || typeof window.Tesseract.createWorker !== 'function') {
+          throw new Error('Tesseract.js unavailable');
+        }
+        const worker = await window.Tesseract.createWorker('eng', 1, {
+          logger: (m) => {
+            if (m && typeof m.progress === 'number') {
+              setProgress(true, `OCR: ${m.status || 'scanning'}`, m.progress * 100);
+            }
+          }
+        });
+        state.ocrWorker = worker;
+        return worker;
+      }
+
+      function extractTesseractBoxes(data, granularity) {
+        const items = granularity === 'words' ? (data.words || []) : (data.lines || []);
+        const out = [];
+        for (const item of items) {
+          const cleanText = (item.text || '').replace(/\s+/g, ' ').trim();
+          const conf = item.confidence || 0;
+          const b = item.bbox;
+          if (!b || !cleanText || conf < 42) continue;
+          if (cleanText.length === 1 && !/[A-Za-z0-9$€£¥%]/.test(cleanText)) continue;
+          const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+          if (bw < 10 || bh < 8 || bh > state.height * 0.35) continue;
+
+          let bestWord = null;
+          if (granularity === 'lines' && Array.isArray(item.words) && item.words.length > 0) {
+            const candidates = item.words
+              .filter(wd => wd.bbox && wd.text && /^[A-Za-z0-9$€£¥.,'-]{3,}$/.test(wd.text.trim()) && (wd.confidence || 0) >= 55)
+              .sort((a, b2) => (b2.text.trim().length * (b2.confidence || 50)) - (a.text.trim().length * (a.confidence || 50)));
+            if (candidates.length > 0) {
+              const wb = candidates[0].bbox;
+              bestWord = { text: candidates[0].text.trim(), x: wb.x0, y: wb.y0, w: wb.x1 - wb.x0, h: wb.y1 - wb.y0 };
+            }
+          } else if (granularity === 'words') {
+            bestWord = { text: cleanText, x: b.x0, y: b.y0, w: bw, h: bh };
+          }
+
+          const padX = Math.max(4, Math.round(bh * 0.12));
+          const padY = Math.max(3, Math.round(bh * 0.10));
+          out.push({
+            x: clamp(b.x0 - padX, 0, state.width - 10),
+            y: clamp(b.y0 - padY, 0, state.height - 10),
+            w: clamp(bw + padX * 2, 16, state.width - Math.max(0, b.x0 - padX)),
+            h: clamp(bh + padY * 2, 12, state.height - Math.max(0, b.y0 - padY)),
+            text: cleanText,
+            bestWord,
+            confidence: Math.round(conf),
+            source: 'Tesseract OCR'
+          });
+        }
+        return out;
+      }
+
+      async function runAutoDetectOCR() {
+        const runId = ++state.ocrRunId;
+        const granularity = state.granularity || 'lines';
+        state.showDetectedBoxes = true;
+        updateBoxesToggleUI();
+
+        const sctx = state.sourceCanvas.getContext('2d', { willReadFrequently: true });
+        const sampleData = sctx.getImageData(0, 0, state.width, state.height).data;
+        let lumSum = 0, samples = 0;
+        const step = Math.max(4, Math.floor(sampleData.length / 4000)) * 4;
+        for (let i = 0; i < sampleData.length; i += step) {
+          lumSum += 0.299 * sampleData[i] + 0.587 * sampleData[i + 1] + 0.114 * sampleData[i + 2];
+          samples++;
+        }
+        const primaryInvert = (samples ? lumSum / samples : 128) < 125;
+
+        setProgress(true, 'Initializing Tesseract.js OCR...', 14);
+        try {
+          const worker = await getTesseractWorker();
+          if (runId !== state.ocrRunId) return;
+
+          setProgress(true, 'OCR Pass 1/2 — Primary contrast...', 40);
+          const res1 = await worker.recognize(createPreprocessedCanvas(primaryInvert));
+          if (runId !== state.ocrRunId) return;
+          const boxes1 = extractTesseractBoxes(res1.data, granularity);
+
+          setProgress(true, 'OCR Pass 2/2 — Inverted badges...', 75);
+          const res2 = await worker.recognize(createPreprocessedCanvas(!primaryInvert));
+          if (runId !== state.ocrRunId) return;
+          const boxes2 = extractTesseractBoxes(res2.data, granularity);
+
+          const merged = [...boxes1];
+          for (const b2 of boxes2) {
+            let dup = -1;
+            for (let i = 0; i < merged.length; i++) if (boxIoU(merged[i], b2) > 0.35) { dup = i; break; }
+            if (dup === -1) merged.push(b2);
+            else if (b2.confidence > merged[dup].confidence + 6) merged[dup] = b2;
+          }
+
+          merged.sort((a, b) => a.y - b.y || a.x - b.x);
+          state.detectedBoxes = merged;
+          setProgress(false, '', 100);
+          detectionSourceLabel.textContent = `Tesseract.js OCR · ${merged.length} ${granularity}`;
+          renderDetectedList();
+          renderOverlay();
+          if (merged.length === 0) runLocalCvFallback();
+        } catch {
+          if (runId !== state.ocrRunId) return;
+          setProgress(false, '', 0);
+          runLocalCvFallback();
+        }
+      }
+
+      function runLocalCvFallback() {
+        const w = state.width, h = state.height;
+        const scale = Math.min(1, 480 / Math.max(w, h));
+        const sw = Math.max(40, Math.round(w * scale)), sh = Math.max(40, Math.round(h * scale));
+        const tmp = document.createElement('canvas');
+        tmp.width = sw; tmp.height = sh;
+        const tctx = tmp.getContext('2d', { willReadFrequently: true });
+        tctx.drawImage(state.sourceCanvas, 0, 0, sw, sh);
+        const data = tctx.getImageData(0, 0, sw, sh).data;
+
+        const lum = new Float32Array(sw * sh);
+        for (let i = 0; i < sw * sh; i++) lum[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+
+        const edge = new Uint8Array(sw * sh);
+        for (let y = 2; y < sh - 2; y++) {
+          for (let x = 2; x < sw - 2; x++) {
+            const gx = Math.abs(lum[y * sw + x + 1] - lum[y * sw + x - 1]);
+            const gy = Math.abs(lum[(y + 1) * sw + x] - lum[(y - 1) * sw + x]);
+            if (gx > 30 && gx + gy > 46) edge[y * sw + x] = 1;
+          }
+        }
+
+        const dilX = state.granularity === 'words' ? Math.max(2, Math.round(sw * 0.0065)) : Math.max(5, Math.round(sw * 0.022));
+        const dilated = new Uint8Array(sw * sh);
+        for (let y = 2; y < sh - 2; y++) {
+          let last = -999;
+          for (let x = 2; x < sw - 2; x++) { if (edge[y * sw + x]) last = x; if (x - last <= dilX) dilated[y * sw + x] = 1; }
+          last = 99999;
+          for (let x = sw - 3; x >= 2; x--) { if (edge[y * sw + x]) last = x; if (last - x <= dilX) dilated[y * sw + x] = 1; }
+        }
+
+        const visited = new Uint8Array(sw * sh), boxes = [], stack = [];
+        for (let y = 4; y < sh - 4; y++) {
+          for (let x = 4; x < sw - 4; x++) {
+            const idx = y * sw + x;
+            if (!dilated[idx] || visited[idx]) continue;
+            let minX = x, maxX = x, minY = y, maxY = y, count = 0, edgeCount = 0;
+            stack.length = 0; stack.push(idx); visited[idx] = 1;
+            while (stack.length) {
+              const cur = stack.pop();
+              const cx = cur % sw, cy = (cur - cx) / sw;
+              count++; if (edge[cur]) edgeCount++;
+              if (cx < minX) minX = cx; if (cx > maxX) maxX = cx;
+              if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
+              const ns = [cur - 1, cur + 1, cur - sw, cur + sw];
+              for (let n = 0; n < 4; n++) {
+                const ni = ns[n];
+                if (ni >= 0 && ni < sw * sh && dilated[ni] && !visited[ni]) { visited[ni] = 1; stack.push(ni); }
+              }
+            }
+            const bw = maxX - minX + 1, bh = maxY - minY + 1;
+            const aspect = bw / Math.max(1, bh), density = count / (bw * bh), edgeRatio = edgeCount / Math.max(1, count);
+            const minBw = state.granularity === 'words' ? 10 : 22;
+            const minAspect = state.granularity === 'words' ? 0.45 : 1.35;
+            if (bw >= minBw && bh >= 7 && bh <= sh * 0.24 && bw <= sw * 0.88 && aspect >= minAspect && density >= 0.24 && edgeRatio >= 0.14) {
+              const padX = Math.round(6 / scale), padY = Math.round(4 / scale);
+              boxes.push({
+                x: clamp(Math.round(minX / scale) - padX, 0, w - 10),
+                y: clamp(Math.round(minY / scale) - padY, 0, h - 10),
+                w: clamp(Math.round(bw / scale) + padX * 2, 20, w),
+                h: clamp(Math.round(bh / scale) + padY * 2, 16, h),
+                text: '', bestWord: null,
+                confidence: Math.min(89, Math.round(55 + edgeRatio * 120)),
+                source: 'Local CV'
+              });
+            }
+          }
+        }
+        boxes.sort((a, b) => a.y - b.y || a.x - b.x);
+        state.detectedBoxes = boxes;
+        detectionSourceLabel.textContent = `Local CV · ${boxes.length} ${state.granularity}`;
+        renderDetectedList();
+        renderOverlay();
+      }
+
+      // =========================================================================
+      // SSIM + Bidirectional Chamfer Distance + HOG Visual Font Matcher
+      // =========================================================================
+      function computeDistanceTransform(edgeMap, w, h) {
+        const dist = new Float32Array(w * h);
+        for (let i = 0; i < w * h; i++) dist[i] = edgeMap[i] ? 0 : 999;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = y * w + x;
+            let d = dist[i];
+            if (x > 0 && dist[i - 1] + 1 < d) d = dist[i - 1] + 1;
+            if (y > 0 && dist[i - w] + 1 < d) d = dist[i - w] + 1;
+            dist[i] = d;
+          }
+        }
+        for (let y = h - 1; y >= 0; y--) {
+          for (let x = w - 1; x >= 0; x--) {
+            const i = y * w + x;
+            let d = dist[i];
+            if (x < w - 1 && dist[i + 1] + 1 < d) d = dist[i + 1] + 1;
+            if (y < h - 1 && dist[i + w] + 1 < d) d = dist[i + w] + 1;
+            dist[i] = d;
+          }
+        }
+        return dist;
+      }
+
+      function extractEdgesAndHOG(gray, w, h) {
+        const edges = new Uint8Array(w * h);
+        const hog = new Float32Array(8);
+        let edgeCount = 0;
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const i = y * w + x;
+            const gx = gray[i + 1] - gray[i - 1], gy = gray[i + w] - gray[i - w];
+            const mag = Math.sqrt(gx * gx + gy * gy);
+            if (mag > 0.28) {
+              edges[i] = 1; edgeCount++;
+              let ang = Math.atan2(gy, gx);
+              if (ang < 0) ang += Math.PI;
+              hog[Math.min(7, Math.floor((ang / Math.PI) * 8))] += mag;
+            }
+          }
+        }
+        let norm = 0;
+        for (let b = 0; b < 8; b++) norm += hog[b] * hog[b];
+        norm = Math.sqrt(norm) || 1;
+        for (let b = 0; b < 8; b++) hog[b] /= norm;
+        return { edges, edgeCount, hog };
+      }
+
+      function computeSSIM(a, b, w, h) {
+        const C1 = 0.0001, C2 = 0.0009, win = 4;
+        let ssimSum = 0, winCnt = 0;
+        for (let y = 0; y <= h - win; y += 2) {
+          for (let x = 0; x <= w - win; x += 2) {
+            let muA = 0, muB = 0;
+            for (let dy = 0; dy < win; dy++) {
+              const row = (y + dy) * w + x;
+              for (let dx = 0; dx < win; dx++) { muA += a[row + dx]; muB += b[row + dx]; }
+            }
+            muA /= 16; muB /= 16;
+            if (muA < 0.02 && muB < 0.02) continue;
+            let varA = 0, varB = 0, cov = 0;
+            for (let dy = 0; dy < win; dy++) {
+              const row = (y + dy) * w + x;
+              for (let dx = 0; dx < win; dx++) {
+                const da = a[row + dx] - muA, db = b[row + dx] - muB;
+                varA += da * da; varB += db * db; cov += da * db;
+              }
+            }
+            varA /= 16; varB /= 16; cov /= 16;
+            ssimSum += ((2 * muA * muB + C1) * (2 * cov + C2)) / ((muA * muA + muB * muB + C1) * (varA + varB + C2));
+            winCnt++;
+          }
+        }
+        return winCnt > 0 ? clamp(ssimSum / winCnt, 0, 1) : 0;
+      }
+
+      function extractNormalizedTargetPatch(cropBox) {
+        const ctx = state.sourceCanvas.getContext('2d', { willReadFrequently: true });
+        const x = clamp(Math.floor(cropBox.x), 0, state.width - 1);
+        const y = clamp(Math.floor(cropBox.y), 0, state.height - 1);
+        const w = clamp(Math.ceil(cropBox.w), 6, state.width - x);
+        const h = clamp(Math.ceil(cropBox.h), 6, state.height - y);
+
+        const pad = 3;
+        const bx = clamp(x - pad, 0, state.width - 1), by = clamp(y - pad, 0, state.height - 1);
+        const bw = clamp(w + pad * 2, 6, state.width - bx), bh = clamp(h + pad * 2, 6, state.height - by);
+        const bd = ctx.getImageData(bx, by, bw, bh).data;
+        const rs = [], gs = [], bs = [];
+        for (let py = 0; py < bh; py++) {
+          for (let px = 0; px < bw; px++) {
+            if (px < 2 || px >= bw - 2 || py < 2 || py >= bh - 2) {
+              const i = (py * bw + px) * 4;
+              rs.push(bd[i]); gs.push(bd[i + 1]); bs.push(bd[i + 2]);
+            }
+          }
+        }
+        const bgCol = { r: median(rs), g: median(gs), b: median(bs) };
+        const id = ctx.getImageData(x, y, w, h).data;
+        const dists = new Float32Array(w * h);
+        let maxD = 0;
+        for (let i = 0; i < w * h; i++) {
+          const d = colorDist({ r: id[i * 4], g: id[i * 4 + 1], b: id[i * 4 + 2] }, bgCol);
+          dists[i] = d; if (d > maxD) maxD = d;
+        }
+        if (maxD < 20) return null;
+
+        const lo = maxD * 0.16, hi = maxD * 0.72;
+        const alpha = new Float32Array(w * h);
+        let minFx = w, maxFx = 0, minFy = h, maxFy = 0, onCnt = 0;
+        for (let py = 0; py < h; py++) {
+          for (let px = 0; px < w; px++) {
+            const i = py * w + px;
+            const a = clamp((dists[i] - lo) / Math.max(1, hi - lo), 0, 1);
+            alpha[i] = a;
+            if (a > 0.35) {
+              if (px < minFx) minFx = px; if (px > maxFx) maxFx = px;
+              if (py < minFy) minFy = py; if (py > maxFy) maxFy = py;
+              onCnt++;
+            }
+          }
+        }
+        if (onCnt < 12) return null;
+
+        const fgW = Math.max(4, maxFx - minFx + 1), fgH = Math.max(4, maxFy - minFy + 1);
+        const trueAspect = fgW / fgH;
+        const TH = 34, padPx = 4, TW = clamp(Math.round(TH * trueAspect), 24, 180);
+        const CW = TW + padPx * 2, CH = TH + padPx * 2;
+        const targetMap = new Float32Array(CW * CH);
+        let inkSum = 0;
+        for (let gy = 0; gy < TH; gy++) {
+          const sy0 = clamp(Math.floor(minFy + (gy + 0.5) * (fgH / TH)), 0, h - 1);
+          for (let gx = 0; gx < TW; gx++) {
+            const sx0 = clamp(Math.floor(minFx + (gx + 0.5) * (fgW / TW)), 0, w - 1);
+            const val = alpha[sy0 * w + sx0];
+            targetMap[(gy + padPx) * CW + (gx + padPx)] = val;
+            inkSum += val;
+          }
+        }
+        const { edges, edgeCount, hog } = extractEdgesAndHOG(targetMap, CW, CH);
+        const distTransform = computeDistanceTransform(edges, CW, CH);
+        return { map: targetMap, edges, edgeCount, distTransform, hog, CW, CH, TW, TH, padPx, trueAspect, inkDensity: inkSum / (TW * TH) };
+      }
+
+      function renderCandidatePatch(sampleText, fontName, weight, italic, target) {
+        const testC = document.createElement('canvas');
+        testC.width = 640; testC.height = 110;
+        const tctx = testC.getContext('2d', { willReadFrequently: true });
+        tctx.fillStyle = '#ffffff'; tctx.textBaseline = 'top';
+        tctx.font = `${italic ? 'italic ' : ''}${weight} 58px "${fontName}", sans-serif`;
+        tctx.fillText(sampleText, 16, 18);
+
+        const img = tctx.getImageData(0, 0, testC.width, testC.height).data;
+        let cMinX = testC.width, cMaxX = 0, cMinY = testC.height, cMaxY = 0, cOn = 0;
+        for (let y = 0; y < testC.height; y++) {
+          for (let x = 0; x < testC.width; x++) {
+            if (img[(y * testC.width + x) * 4 + 3] > 60) {
+              if (x < cMinX) cMinX = x; if (x > cMaxX) cMaxX = x;
+              if (y < cMinY) cMinY = y; if (y > cMaxY) cMaxY = y;
+              cOn++;
+            }
+          }
+        }
+        if (cOn < 10) return null;
+
+        const cw = Math.max(1, cMaxX - cMinX + 1), ch = Math.max(1, cMaxY - cMinY + 1);
+        const candAspect = cw / ch;
+        const scaledW = Math.max(4, Math.round(target.TH * candAspect));
+        const offsetX = Math.round((target.CW - scaledW) / 2);
+        const candMap = new Float32Array(target.CW * target.CH);
+        let inkSum = 0;
+        for (let gy = 0; gy < target.TH; gy++) {
+          const sy = cMinY + Math.min(ch - 1, Math.floor((gy + 0.5) * (ch / target.TH)));
+          for (let gx = 0; gx < scaledW; gx++) {
+            const dx = offsetX + gx;
+            if (dx < 0 || dx >= target.CW) continue;
+            const sx = cMinX + Math.min(cw - 1, Math.floor((gx + 0.5) * (cw / scaledW)));
+            const val = img[(sy * testC.width + sx) * 4 + 3] / 255;
+            candMap[(gy + target.padPx) * target.CW + dx] = val;
+            inkSum += val;
+          }
+        }
+        return { map: candMap, candAspect, inkDensity: inkSum / Math.max(1, scaledW * target.TH) };
+      }
+
+      function matchFontVisually(cropBox, sampleText, estWeight, estItalic) {
+        if (!sampleText || sampleText.trim().length < 2) return null;
+        const cleanText = sampleText.trim().slice(0, 22);
+        const target = extractNormalizedTargetPatch(cropBox);
+        if (!target) return null;
+
+        const allScores = [];
+        for (const font of FONT_LIBRARY) {
+          const sortedW = [...font.weights].sort((a, b) => Math.abs(a - estWeight) - Math.abs(b - estWeight));
+          const testWeights = sortedW.slice(0, 2);
+          const testItalics = (estItalic && font.hasItalic) ? [true, false] : [false];
+          let best = null;
+
+          for (const wgt of testWeights) {
+            for (const it of testItalics) {
+              const cand = renderCandidatePatch(cleanText, font.name, wgt, it, target);
+              if (!cand) continue;
+              const aspectRatioSim = 1 - Math.min(1, Math.abs(cand.candAspect - target.trueAspect) / Math.max(target.trueAspect, cand.candAspect));
+              const ssim = computeSSIM(target.map, cand.map, target.CW, target.CH);
+              const { edges: cEdges, edgeCount: cEdgeCnt, hog: cHog } = extractEdgesAndHOG(cand.map, target.CW, target.CH);
+
+              let fwdSum = 0;
+              for (let i = 0; i < cEdges.length; i++) if (cEdges[i]) fwdSum += Math.min(8, target.distTransform[i]);
+              const cDT = computeDistanceTransform(cEdges, target.CW, target.CH);
+              let bwdSum = 0;
+              for (let i = 0; i < target.edges.length; i++) if (target.edges[i]) bwdSum += Math.min(8, cDT[i]);
+
+              const chamferSim = Math.exp(-(((cEdgeCnt > 0 ? fwdSum / cEdgeCnt : 8) + (target.edgeCount > 0 ? bwdSum / target.edgeCount : 8)) * 0.5) / 2.2);
+              let hogDot = 0;
+              for (let b = 0; b < 8; b++) hogDot += target.hog[b] * cHog[b];
+              const densitySim = 1 - Math.min(1, Math.abs(cand.inkDensity - target.inkDensity) / Math.max(0.15, target.inkDensity));
+              const finalScore = ssim * 0.34 + chamferSim * 0.34 + aspectRatioSim * 0.16 + clamp(hogDot, 0, 1) * 0.08 + densitySim * 0.08;
+
+              if (!best || finalScore > best.rawScore) {
+                best = {
+                  name: font.name, tag: font.tag, weight: wgt, italic: it,
+                  rawScore: finalScore, score: Math.round(clamp(finalScore * 100, 12, 99)),
+                  ssimPct: Math.round(ssim * 100), chamferPct: Math.round(chamferSim * 100)
+                };
+              }
+            }
+          }
+          if (best) allScores.push(best);
+        }
+        allScores.sort((a, b) => b.rawScore - a.rawScore);
+        return { ranked: allScores, sampleText: cleanText };
+      }
+
+      function renderFontDiffPreview(layer) {
+        if (!fontDiffCanvas || !layer) return;
+        const isPdfExact = layer.sourceType === 'pdf-native';
+        diffPreviewBox.classList.toggle('hidden', isPdfExact);
+        if (isPdfExact) return;
+
+        const dctx = fontDiffCanvas.getContext('2d');
+        const W = fontDiffCanvas.width, H = fontDiffCanvas.height;
+        dctx.fillStyle = '#18181b'; dctx.fillRect(0, 0, W, H);
+
+        const matchBox = layer.matchWordBox || { x: layer.x, y: layer.y, w: layer.w, h: layer.h };
+        const sampleWord = layer.matchSampleWord || (layer.originalText || layer.text || '').trim().split(/\s+/)[0] || '';
+        matchWordLabel.textContent = sampleWord ? `"${sampleWord}"` : '';
+
+        const target = extractNormalizedTargetPatch(matchBox);
+        if (!target || !sampleWord) return;
+        const cand = renderCandidatePatch(sampleWord, layer.fontFamily, layer.fontWeight, layer.italic, target);
+        if (!cand) return;
+
+        const tmp = document.createElement('canvas');
+        tmp.width = target.CW; tmp.height = target.CH;
+        const tctx = tmp.getContext('2d');
+        const img = tctx.createImageData(target.CW, target.CH);
+        const d = img.data;
+        for (let i = 0; i < target.CW * target.CH; i++) {
+          const orig = target.map[i], mat = cand.map[i];
+          d[i * 4] = clamp(Math.round(mat * 255 + orig * 25), 0, 255);
+          d[i * 4 + 1] = clamp(Math.round(orig * 235 + mat * 70), 0, 255);
+          d[i * 4 + 2] = clamp(Math.round(orig * 255 + mat * 230), 0, 255);
+          d[i * 4 + 3] = clamp(Math.round(Math.max(orig, mat) * 255), 0, 255);
+        }
+        tctx.putImageData(img, 0, 0);
+        const sc = Math.min((W - 14) / target.CW, (H - 6) / target.CH);
+        const dw = Math.round(target.CW * sc), dh = Math.round(target.CH * sc);
+        dctx.drawImage(tmp, Math.round((W - dw) / 2), Math.round((H - dh) / 2), dw, dh);
+      }
+
+      // =========================================================================
+      // Unified Region Style Analyzer (PDF Exact Metadata OR Raster SSIM/Chamfer)
+      // =========================================================================
+      function analyzeRegionStyle(box, recognizedText = '', bestWord = null) {
+        const ctx = state.sourceCanvas.getContext('2d', { willReadFrequently: true });
+        const x = clamp(Math.floor(box.x), 0, state.width - 1);
+        const y = clamp(Math.floor(box.y), 0, state.height - 1);
+        const w = clamp(Math.ceil(box.w), 4, state.width - x);
+        const h = clamp(Math.ceil(box.h), 4, state.height - y);
+
+        // Sample border background & foreground text color
+        const pad = 3;
+        const bx = clamp(x - pad, 0, state.width - 1), by = clamp(y - pad, 0, state.height - 1);
+        const bw = clamp(w + pad * 2, 4, state.width - bx), bh = clamp(h + pad * 2, 4, state.height - by);
+        const bd = ctx.getImageData(bx, by, bw, bh).data;
+        const bgRs = [], bgGs = [], bgBs = [];
+        for (let py = 0; py < bh; py++) {
+          for (let px = 0; px < bw; px++) {
+            if (px < 2 || px >= bw - 2 || py < 2 || py >= bh - 2) {
+              const i = (py * bw + px) * 4;
+              bgRs.push(bd[i]); bgGs.push(bd[i + 1]); bgBs.push(bd[i + 2]);
+            }
+          }
+        }
+        const bgColor = { r: median(bgRs), g: median(gs = bgGs), b: median(bgBs) };
+        let bgVarSum = 0;
+        for (let i = 0; i < bgRs.length; i++) {
+          bgVarSum += Math.abs(bgRs[i] - bgColor.r) + Math.abs(bgGs[i] - bgColor.g) + Math.abs(bgBs[i] - bgColor.b);
+        }
+        const estimatedGrain = clamp(Math.round((bgRs.length ? bgVarSum / (bgRs.length * 3) : 0) * 1.3), 0, 32);
+
+        const id = ctx.getImageData(x, y, w, h).data;
+        const dists = new Float32Array(w * h);
+        let maxDist = 0;
+        for (let i = 0; i < w * h; i++) {
+          const d = colorDist({ r: id[i * 4], g: id[i * 4 + 1], b: id[i * 4 + 2] }, bgColor);
+          dists[i] = d; if (d > maxDist) maxDist = d;
+        }
+        const threshold = Math.max(24, maxDist * 0.38);
+        const fgMask = new Uint8Array(w * h);
+        const fgRs = [], fgGs = [], fgBs = [];
+        let minFy = h, maxFy = 0, minFx = w, maxFx = 0, fgCount = 0;
+        const strokeRuns = [];
+
+        for (let py = 0; py < h; py++) {
+          let runLen = 0;
+          for (let px = 0; px < w; px++) {
+            const i = py * w + px;
+            if (dists[i] >= threshold) {
+              fgMask[i] = 1; fgCount++;
+              if (py < minFy) minFy = py; if (py > maxFy) maxFy = py;
+              if (px < minFx) minFx = px; if (px > maxFx) maxFx = px;
+              if (dists[i] >= Math.max(threshold, maxDist * 0.65)) {
+                fgRs.push(id[i * 4]); fgGs.push(id[i * 4 + 1]); fgBs.push(id[i * 4 + 2]);
+              }
+              runLen++;
+            } else {
+              if (runLen >= 1 && runLen <= Math.max(4, h * 0.35)) strokeRuns.push(runLen);
+              runLen = 0;
+            }
+          }
+          if (runLen >= 1 && runLen <= Math.max(4, h * 0.35)) strokeRuns.push(runLen);
+        }
+
+        const textColorHexStr = fgRs.length > 0
+          ? rgbToHex(median(fgRs), median(fgGs), median(fgBs))
+          : ((0.299 * bgColor.r + 0.587 * bgColor.g + 0.114 * bgColor.b) > 128 ? '#18181b' : '#f8fafc');
+
+        // Fast Exact Path: Native PDF Metadata (Sejda-style)
+        if (box.source === 'PDF Native' && box.pdfFontName) {
+          const mapped = mapPdfFontToWebFont(box.pdfFontName, box.pdfFontFamily);
+          return {
+            sourceType: 'pdf-native',
+            textColor: textColorHexStr,
+            bgColorHex: rgbToHex(bgColor.r, bgColor.g, bgColor.b),
+            fontSize: clamp(box.pdfFontSizePx || Math.round(h * 0.85), 8, 160),
+            fontWeight: mapped.fontWeight,
+            italic: mapped.italic,
+            matchedFont: mapped.fontFamily,
+            matchLabel: `${mapped.originalPdfFont} → ${mapped.fontFamily}`,
+            matchMethod: 'PDF Exact',
+            suggestions: [
+              { name: mapped.fontFamily, weight: mapped.fontWeight, italic: mapped.italic, score: 100 },
+              { name: 'Arimo', weight: mapped.fontWeight, italic: mapped.italic, score: null },
+              { name: 'Carlito', weight: mapped.fontWeight, italic: mapped.italic, score: null },
+              { name: 'Tinos', weight: mapped.fontWeight, italic: mapped.italic, score: null }
+            ].filter((v, idx, arr) => arr.findIndex(o => o.name === v.name) === idx).slice(0, 4),
+            matchWordBox: box,
+            matchSampleWord: recognizedText,
+            grain: 0,
+            blur: 0,
+            align: 'left',
+            inpaintMode: 'solid'
+          };
+        }
+
+        // Raster Image Path: SSIM + Chamfer + HOG Visual Font Matching
+        const fgHeight = fgCount > 10 ? Math.max(10, maxFy - minFy + 1) : Math.max(14, h * 0.72);
+        const estimatedFontSize = clamp(Math.round(fgHeight * 1.24), 10, 150);
+        const medStroke = strokeRuns.length ? median(strokeRuns) : fgHeight * 0.11;
+        const strokeRatio = medStroke / Math.max(1, fgHeight);
+        let estimatedWeight = strokeRatio < 0.08 ? 300 : strokeRatio < 0.125 ? 400 : strokeRatio < 0.165 ? 600 : strokeRatio < 0.22 ? 700 : 800;
+
+        let topSumX = 0, topCnt = 0, botSumX = 0, botCnt = 0;
+        const midY = (minFy + maxFy) / 2;
+        for (let py = minFy; py <= maxFy; py++) {
+          for (let px = minFx; px <= maxFx; px++) {
+            if (fgMask[py * w + px]) {
+              if (py < midY) { topSumX += px; topCnt++; }
+              else { botSumX += px; botCnt++; }
+            }
+          }
+        }
+        const isItalic = (topCnt && botCnt) ? (((topSumX / topCnt) - (botSumX / botCnt)) > fgHeight * 0.08 && fgHeight > 14) : false;
+
+        const matchWordBox = bestWord || box;
+        const matchSampleWord = bestWord ? bestWord.text : recognizedText;
+        const visualMatch = matchFontVisually(matchWordBox, matchSampleWord, estimatedWeight, isItalic);
+
+        let matchedFont = 'Inter', matchedWeight = estimatedWeight, matchedItalic = isItalic;
+        let suggestions = [], matchMethod = 'Heuristic';
+
+        if (visualMatch && visualMatch.ranked.length > 0) {
+          const top = visualMatch.ranked[0];
+          matchedFont = top.name; matchedWeight = top.weight; matchedItalic = top.italic;
+          suggestions = visualMatch.ranked.slice(0, 4);
+          matchMethod = `SSIM ${top.ssimPct}% · Edge ${top.chamferPct}%`;
+        } else {
+          suggestions = FONT_LIBRARY.slice(0, 4).map(f => ({ name: f.name, weight: f.weights[0], italic: false, score: null }));
+        }
+
+        return {
+          sourceType: 'raster-ocr',
+          textColor: textColorHexStr,
+          bgColorHex: rgbToHex(bgColor.r, bgColor.g, bgColor.b),
+          fontSize: estimatedFontSize,
+          fontWeight: matchedWeight,
+          italic: matchedItalic,
+          matchedFont,
+          matchLabel: `${matchedFont} ${matchedWeight}`,
+          matchMethod,
+          suggestions,
+          matchWordBox,
+          matchSampleWord,
+          grain: estimatedGrain,
+          blur: 0.2,
+          align: 'center',
+          inpaintMode: 'mask'
+        };
+      }
+
+      // =========================================================================
+      // Background Erase (Mask-Aware Diffusion, Solid, Gradient, Texture)
+      // =========================================================================
+      function renderInpaint(ctx, layer) {
+        if (layer.inpaintMode === 'none') return;
+        const pad = layer.inpaintPad;
+        const x = clamp(Math.floor(layer.x - pad), 0, state.width - 1);
+        const y = clamp(Math.floor(layer.y - pad), 0, state.height - 1);
+        const w = clamp(Math.ceil(layer.w + pad * 2), 2, state.width - x);
+        const h = clamp(Math.ceil(layer.h + pad * 2), 2, state.height - y);
+
+        const srcCtx = state.sourceCanvas.getContext('2d', { willReadFrequently: true });
+        const rx = clamp(x - 1, 0, state.width - 1), ry = clamp(y - 1, 0, state.height - 1);
+        const rw = clamp(w + 2, 2, state.width - rx), rh = clamp(h + 2, 2, state.height - ry);
+        const ring = srcCtx.getImageData(rx, ry, rw, rh).data;
+        const outImg = ctx.createImageData(w, h);
+        const od = outImg.data;
+
+        if (layer.inpaintMode === 'solid') {
+          const rs = [], gs = [], bs = [];
+          for (let py = 0; py < rh; py++) {
+            for (let px = 0; px < rw; px++) {
+              if (px === 0 || px === rw - 1 || py === 0 || py === rh - 1) {
+                const i = (py * rw + px) * 4;
+                rs.push(ring[i]); gs.push(ring[i + 1]); bs.push(ring[i + 2]);
+              }
+            }
+          }
+          const mr = median(rs), mg = median(gs), mb = median(bs);
+          for (let i = 0; i < w * h * 4; i += 4) { od[i] = mr; od[i + 1] = mg; od[i + 2] = mb; od[i + 3] = 255; }
+        } else if (layer.inpaintMode === 'mask') {
+          const srcData = srcCtx.getImageData(x, y, w, h).data;
+          const rs = [], gs = [], bs = [];
+          for (let py = 0; py < rh; py++) {
+            for (let px = 0; px < rw; px++) {
+              if (px === 0 || px === rw - 1 || py === 0 || py === rh - 1) {
+                const i = (py * rw + px) * 4;
+                rs.push(ring[i]); gs.push(ring[i + 1]); bs.push(ring[i + 2]);
+              }
+            }
+          }
+          const bgCol = { r: median(rs), g: median(gs), b: median(bs) };
+          const rawMask = new Uint8Array(w * h);
+          let maxD = 0;
+          const dists = new Float32Array(w * h);
+          for (let i = 0; i < w * h; i++) {
+            const d = colorDist({ r: srcData[i * 4], g: srcData[i * 4 + 1], b: srcData[i * 4 + 2] }, bgCol);
+            dists[i] = d; if (d > maxD) maxD = d;
+          }
+          const thr = Math.max(22, maxD * 0.28);
+          for (let i = 0; i < w * h; i++) if (dists[i] >= thr) rawMask[i] = 1;
+
+          const mask = new Uint8Array(w * h);
+          for (let py = 0; py < h; py++) {
+            for (let px = 0; px < w; px++) {
+              if (!rawMask[py * w + px]) continue;
+              for (let dy = -2; dy <= 2; dy++) {
+                const ny = py + dy;
+                if (ny < 0 || ny >= h) continue;
+                for (let dx = -2; dx <= 2; dx++) {
+                  const nx = px + dx;
+                  if (nx >= 0 && nx < w) mask[ny * w + nx] = 1;
+                }
+              }
+            }
+          }
+
+          const rBuf = new Float32Array(w * h), gBuf = new Float32Array(w * h), bBuf = new Float32Array(w * h);
+          const known = new Uint8Array(w * h);
+          for (let i = 0; i < w * h; i++) {
+            if (!mask[i]) { rBuf[i] = srcData[i * 4]; gBuf[i] = srcData[i * 4 + 1]; bBuf[i] = srcData[i * 4 + 2]; known[i] = 1; }
+            else { rBuf[i] = bgCol.r; gBuf[i] = bgCol.g; bBuf[i] = bgCol.b; }
+          }
+
+          const passes = Math.min(20, Math.max(10, Math.round(Math.min(w, h) * 0.32)));
+          const nextR = new Float32Array(rBuf), nextG = new Float32Array(gBuf), nextB = new Float32Array(bBuf);
+          const nextKnown = new Uint8Array(known);
+          for (let p = 0; p < passes; p++) {
+            for (let py = 0; py < h; py++) {
+              for (let px = 0; px < w; px++) {
+                const i = py * w + px;
+                if (!mask[i]) continue;
+                let sr = 0, sg = 0, sb = 0, cnt = 0;
+                if (px > 0 && known[i - 1]) { sr += rBuf[i - 1]; sg += gBuf[i - 1]; sb += bBuf[i - 1]; cnt++; }
+                if (px < w - 1 && known[i + 1]) { sr += rBuf[i + 1]; sg += gBuf[i + 1]; sb += bBuf[i + 1]; cnt++; }
+                if (py > 0 && known[i - w]) { sr += rBuf[i - w]; sg += gBuf[i - w]; sb += bBuf[i - w]; cnt++; }
+                if (py < h - 1 && known[i + w]) { sr += rBuf[i + w]; sg += gBuf[i + w]; sb += bBuf[i + w]; cnt++; }
+                if (cnt > 0) { nextR[i] = sr / cnt; nextG[i] = sg / cnt; nextB[i] = sb / cnt; nextKnown[i] = 1; }
+              }
+            }
+            rBuf.set(nextR); gBuf.set(nextG); bBuf.set(nextB); known.set(nextKnown);
+          }
+
+          let seed = (x * 73856093) ^ (y * 19349663);
+          const nextRand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) - 0.5; };
+          const grainAmp = layer.grain * 0.85;
+          for (let i = 0; i < w * h; i++) {
+            const n = mask[i] ? nextRand() * grainAmp : 0;
+            od[i * 4] = clamp(rBuf[i] + n, 0, 255);
+            od[i * 4 + 1] = clamp(gBuf[i] + n, 0, 255);
+            od[i * 4 + 2] = clamp(bBuf[i] + n, 0, 255);
+            od[i * 4 + 3] = 255;
+          }
+        } else if (layer.inpaintMode === 'texture') {
+          const stripH = Math.min(8, Math.max(2, Math.floor(h / 3)));
+          const topY = clamp(y - stripH, 0, state.height - 1), botY = clamp(y + h, 0, state.height - 1);
+          const topRows = Math.min(stripH, state.height - topY), botRows = Math.min(stripH, state.height - botY);
+          const topData = srcCtx.getImageData(x, topY, w, topRows).data;
+          const botData = botRows > 0 ? srcCtx.getImageData(x, botY, w, botRows).data : topData;
+          for (let py = 0; py < h; py++) {
+            const v = py / Math.max(1, h - 1);
+            const tr = py % Math.max(1, topRows), br = (h - 1 - py) % Math.max(1, botRows || topRows);
+            for (let px = 0; px < w; px++) {
+              const ti = (tr * w + px) * 4, bi = (br * w + px) * 4, oi = (py * w + px) * 4;
+              od[oi] = topData[ti] * (1 - v) + botData[bi] * v;
+              od[oi + 1] = topData[ti + 1] * (1 - v) + botData[bi + 1] * v;
+              od[oi + 2] = topData[ti + 2] * (1 - v) + botData[bi + 2] * v;
+              od[oi + 3] = 255;
+            }
+          }
+        } else {
+          let seed = (x * 73856093) ^ (y * 19349663);
+          const nextRand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) - 0.5; };
+          const grainAmp = layer.grain * 0.9;
+          for (let py = 0; py < h; py++) {
+            const v = (py + 0.5) / h;
+            const leftIdx = ((py + 1) * rw + 0) * 4, rightIdx = ((py + 1) * rw + (rw - 1)) * 4;
+            for (let px = 0; px < w; px++) {
+              const u = (px + 0.5) / w;
+              const topIdx = (0 * rw + (px + 1)) * 4, botIdx = ((rh - 1) * rw + (px + 1)) * 4;
+              const invH = 1 / (Math.min(u, 1 - u) + 0.08), invV = 1 / (Math.min(v, 1 - v) + 0.08);
+              const alphaH = invH / (invH + invV), alphaV = invV / (invH + invV);
+              const oi = (py * w + px) * 4, noise = nextRand() * grainAmp;
+              for (let c = 0; c < 3; c++) {
+                od[oi + c] = clamp((ring[leftIdx + c] * (1 - u) + ring[rightIdx + c] * u) * alphaH + (ring[topIdx + c] * (1 - v) + ring[botIdx + c] * v) * alphaV + noise, 0, 255);
+              }
+              od[oi + 3] = 255;
+            }
+          }
+        }
+
+        const patchCanvas = document.createElement('canvas');
+        patchCanvas.width = w; patchCanvas.height = h;
+        patchCanvas.getContext('2d').putImageData(outImg, 0, 0);
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(3, pad)); ctx.clip();
+        ctx.drawImage(patchCanvas, x, y);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // Canvas Rendering & Minimalist Selection Overlays
+      // =========================================================================
+      function drawTextWithTracking(ctx, text, x, y, tracking, align, strokeOnly) {
+        if (!tracking || tracking === 0) {
+          if (strokeOnly) ctx.strokeText(text, x, y); else ctx.fillText(text, x, y);
+          return;
+        }
+        const chars = Array.from(text);
+        let totalW = 0;
+        const widths = chars.map(ch => { const mw = ctx.measureText(ch).width; totalW += mw; return mw; });
+        totalW += tracking * Math.max(0, chars.length - 1);
+        let curX = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x;
+        const prevAlign = ctx.textAlign;
+        ctx.textAlign = 'left';
+        for (let i = 0; i < chars.length; i++) {
+          if (strokeOnly) ctx.strokeText(chars[i], curX, y); else ctx.fillText(chars[i], curX, y);
+          curX += widths[i] + tracking;
+        }
+        ctx.textAlign = prevAlign;
+      }
+
+      function renderTextLayer(ctx, layer) {
+        if (!layer.visible) return;
+        renderInpaint(ctx, layer);
+        const rawText = layer.uppercase ? layer.text.toUpperCase() : layer.text;
+        if (!rawText.trim()) return;
+
+        const lines = rawText.split('\n');
+        const cx = layer.x + layer.w / 2, cy = layer.y + layer.h / 2;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (layer.rotation) ctx.rotate((layer.rotation * Math.PI) / 180);
+        ctx.globalAlpha = clamp(layer.opacity / 100, 0.05, 1);
+        if (layer.blur > 0) ctx.filter = `blur(${layer.blur}px)`;
+
+        ctx.font = `${layer.italic ? 'italic ' : ''}${layer.fontWeight} ${layer.fontSize}px "${layer.fontFamily}", sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = layer.align;
+
+        const lineHeightPx = layer.fontSize * 1.18;
+        const startY = -((lines.length - 1) * lineHeightPx) / 2;
+        const anchorX = layer.align === 'left' ? -layer.w / 2 + 2 : layer.align === 'right' ? layer.w / 2 - 2 : 0;
+
+        if (layer.shadow) {
+          ctx.shadowColor = layer.shadowColor; ctx.shadowBlur = layer.shadowBlur;
+          ctx.shadowOffsetX = 1.5; ctx.shadowOffsetY = 2;
+        }
+        if (layer.stroke) {
+          ctx.strokeStyle = layer.strokeColor; ctx.lineWidth = layer.strokeWidth; ctx.lineJoin = 'round';
+          lines.forEach((line, idx) => drawTextWithTracking(ctx, line, anchorX, startY + idx * lineHeightPx, layer.letterSpacing, layer.align, true));
+        }
+        ctx.fillStyle = layer.textColor;
+        lines.forEach((line, idx) => drawTextWithTracking(ctx, line, anchorX, startY + idx * lineHeightPx, layer.letterSpacing, layer.align, false));
+        ctx.restore();
+      }
+
+      function renderAll() {
+        mainCtx.clearRect(0, 0, state.width, state.height);
+        mainCtx.drawImage(state.sourceCanvas, 0, 0);
+        if (!state.compareOriginal) state.layers.forEach(layer => renderTextLayer(mainCtx, layer));
+        renderOverlay();
+      }
+
+      function renderOverlay() {
+        overlayCtx.clearRect(0, 0, state.width, state.height);
+        if (state.compareOriginal) return;
+
+        const inv = 1 / Math.max(0.2, state.computedScale);
+
+        if (state.showDetectedBoxes) {
+          state.detectedBoxes.forEach((box, idx) => {
+            const hovered = idx === state.hoveredBoxIdx;
+            overlayCtx.save();
+            overlayCtx.strokeStyle = hovered ? '#2563eb' : 'rgba(59, 130, 246, 0.62)';
+            overlayCtx.fillStyle = hovered ? 'rgba(37, 99, 235, 0.08)' : 'rgba(37, 99, 235, 0.025)';
+            overlayCtx.lineWidth = (hovered ? 1.8 : 1) * inv;
+            if (!hovered) overlayCtx.setLineDash([4 * inv, 3 * inv]);
+            overlayCtx.fillRect(box.x, box.y, box.w, box.h);
+            overlayCtx.strokeRect(box.x, box.y, box.w, box.h);
+
+            // Show crisp tooltip pill ONLY on hover to keep the canvas visually serene
+            if (hovered && box.text) {
+              const labelText = box.text.slice(0, 28) + (box.text.length > 28 ? '…' : '');
+              const fs = Math.round(11 * inv);
+              overlayCtx.setLineDash([]);
+              overlayCtx.font = `500 ${fs}px Inter, sans-serif`;
+              const tw = overlayCtx.measureText(labelText).width;
+              const px = 7 * inv, th = 20 * inv, tagW = tw + px * 2;
+              const tx = clamp(box.x, 2, Math.max(2, state.width - tagW - 2));
+              const ty = box.y >= th + 4 ? box.y - th - 4 * inv : box.y + box.h + 4 * inv;
+              overlayCtx.fillStyle = '#18181b';
+              overlayCtx.beginPath(); overlayCtx.roundRect(tx, ty, tagW, th, 4 * inv); overlayCtx.fill();
+              overlayCtx.fillStyle = '#ffffff'; overlayCtx.textBaseline = 'middle';
+              overlayCtx.fillText(labelText, tx + px, ty + th / 2);
+            }
+            overlayCtx.restore();
+          });
+        }
+
+        state.layers.forEach(layer => {
+          if (!layer.visible) return;
+          const isSelected = layer.id === state.selectedLayerId;
+          overlayCtx.save();
+          overlayCtx.strokeStyle = isSelected ? '#2563eb' : 'rgba(113, 113, 122, 0.35)';
+          overlayCtx.lineWidth = (isSelected ? 1.8 : 1) * inv;
+          if (!isSelected) overlayCtx.setLineDash([3 * inv, 3 * inv]);
+          overlayCtx.strokeRect(layer.x, layer.y, layer.w, layer.h);
+
+          if (isSelected) {
+            const hs = 8 * inv;
+            overlayCtx.fillStyle = '#ffffff'; overlayCtx.strokeStyle = '#2563eb'; overlayCtx.lineWidth = 1.8 * inv;
+            overlayCtx.fillRect(layer.x + layer.w - hs / 2, layer.y + layer.h - hs / 2, hs, hs);
+            overlayCtx.strokeRect(layer.x + layer.w - hs / 2, layer.y + layer.h - hs / 2, hs, hs);
+          }
+          overlayCtx.restore();
+        });
+
+        if (state.isDragging && state.dragMode === 'select' && state.dragStart && state.dragCurrent) {
+          const rx = Math.min(state.dragStart.x, state.dragCurrent.x);
+          const ry = Math.min(state.dragStart.y, state.dragCurrent.y);
+          const rw = Math.abs(state.dragCurrent.x - state.dragStart.x);
+          const rh = Math.abs(state.dragCurrent.y - state.dragStart.y);
+          overlayCtx.save();
+          overlayCtx.fillStyle = 'rgba(37, 99, 235, 0.08)';
+          overlayCtx.strokeStyle = '#2563eb';
+          overlayCtx.lineWidth = 1.5 * inv;
+          overlayCtx.setLineDash([5 * inv, 3 * inv]);
+          overlayCtx.fillRect(rx, ry, rw, rh);
+          overlayCtx.strokeRect(rx, ry, rw, rh);
+          overlayCtx.restore();
+        }
+      }
+
+      // =========================================================================
+      // Zoom & Viewport Fit
+      // =========================================================================
+      function applyZoom() {
+        const vw = Math.max(240, canvasViewport.clientWidth - 64);
+        const vh = Math.max(220, canvasViewport.clientHeight - 104);
+        let scale = 1;
+        if (state.zoom === 'fit') {
+          scale = Math.min(vw / state.width, vh / state.height, 1);
+          zoomResetBtn.textContent = 'Fit';
+        } else {
+          scale = state.zoom;
+          zoomResetBtn.textContent = Math.round(scale * 100) + '%';
+        }
+        state.computedScale = Math.max(0.15, scale);
+        const dispW = Math.round(state.width * state.computedScale);
+        const dispH = Math.round(state.height * state.computedScale);
+        mainCanvas.style.width = dispW + 'px'; mainCanvas.style.height = dispH + 'px';
+        overlayCanvas.style.width = dispW + 'px'; overlayCanvas.style.height = dispH + 'px';
+        renderOverlay();
+      }
+
+      // =========================================================================
+      // Creating a Layer
+      // =========================================================================
+      async function createLayerFromBox(box) {
+        let recognizedText = box.text || '';
+        let bestWord = box.bestWord || null;
+
+        if (!recognizedText && state.ocrWorker) {
+          try {
+            const crop = document.createElement('canvas');
+            const cx = clamp(Math.floor(box.x), 0, state.width - 1);
+            const cy = clamp(Math.floor(box.y), 0, state.height - 1);
+            const cw = clamp(Math.ceil(box.w), 8, state.width - cx);
+            const ch = clamp(Math.ceil(box.h), 8, state.height - cy);
+            crop.width = cw * 2; crop.height = ch * 2;
+            crop.getContext('2d').drawImage(state.sourceCanvas, cx, cy, cw, ch, 0, 0, cw * 2, ch * 2);
+            const res = await state.ocrWorker.recognize(crop);
+            if (res && res.data && res.data.text) recognizedText = res.data.text.replace(/\s+/g, ' ').trim();
+          } catch {
+            // Ignore crop OCR error
+          }
+        }
+
+        const style = analyzeRegionStyle(box, recognizedText, bestWord);
+        const layer = {
+          id: uid(),
+          x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h),
+          text: recognizedText || 'New text',
+          originalText: recognizedText,
+          sourceType: style.sourceType,
+          matchWordBox: style.matchWordBox,
+          matchSampleWord: style.matchSampleWord,
+          fontFamily: style.matchedFont,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          italic: style.italic,
+          uppercase: false,
+          align: style.align,
+          letterSpacing: 0,
+          rotation: 0,
+          textColor: style.textColor,
+          bgColorHex: style.bgColorHex,
+          inpaintMode: style.inpaintMode,
+          inpaintPad: style.sourceType === 'pdf-native' ? 3 : 4,
+          opacity: 100,
+          blur: style.blur,
+          grain: style.grain,
+          shadow: false, shadowColor: '#000000', shadowBlur: 6,
+          stroke: false, strokeColor: '#000000', strokeWidth: 2,
+          visible: true,
+          analysis: style
+        };
+
+        state.layers.push(layer);
+        state.selectedLayerId = layer.id;
+        pushHistory();
+        switchTab('style');
+        syncInspectorUI();
+        renderLayersList();
+        renderDetectedList();
+        renderAll();
+        textInput.focus();
+        textInput.select();
+      }
+
+      // =========================================================================
+      // Custom Font Loading (OpenType.js + Dynamic Google Fonts)
+      // =========================================================================
+      async function loadLocalCustomFont(file) {
+        if (!file) return;
+        try {
+          const buf = await file.arrayBuffer();
+          let familyName = file.name.replace(/\.(ttf|otf|woff2?)$/i, '').replace(/[_-]+/g, ' ').trim();
+          if (window.opentype && !/\.woff2$/i.test(file.name)) {
+            try {
+              const parsed = window.opentype.parse(buf);
+              if (parsed && parsed.names && parsed.names.fontFamily && parsed.names.fontFamily.en) {
+                familyName = parsed.names.fontFamily.en;
+              }
+            } catch {
+              // Fall back to sanitized filename
+            }
+          }
+          familyName = sanitizeFontName(familyName);
+          const face = new FontFace(familyName, buf);
+          await face.load();
+          document.fonts.add(face);
+
+          if (!FONT_LIBRARY.some(f => f.name.toLowerCase() === familyName.toLowerCase())) {
+            FONT_LIBRARY.unshift({ name: familyName, category: 'custom', weights: [400, 700], hasItalic: false, tag: 'Local Font' });
+            populateFontSelect();
+          }
+          const layer = getSelectedLayer();
+          if (layer) updateSelectedLayer({ fontFamily: familyName }, true);
+          showToast(`Loaded "${familyName}"`);
+        } catch {
+          showToast('Could not load font file');
+        }
+      }
+
+      async function loadDynamicGoogleFont() {
+        const raw = googleFontInput.value.trim();
+        if (!raw) return;
+        const formatted = sanitizeFontName(raw.replace(/\s+/g, ' '));
+        const urlFamily = encodeURIComponent(formatted).replace(/%20/g, '+');
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = `https://fonts.googleapis.com/css2?family=${urlFamily}:ital,wght@0,400;0,700;1,400&display=swap`;
+        document.head.appendChild(link);
+        try {
+          await document.fonts.load(`700 32px "${formatted}"`);
+          if (!FONT_LIBRARY.some(f => f.name.toLowerCase() === formatted.toLowerCase())) {
+            FONT_LIBRARY.unshift({ name: formatted, category: 'custom', weights: [400, 700], hasItalic: true, tag: 'Google Font' });
+            populateFontSelect();
+          }
+          googleFontInput.value = '';
+          const layer = getSelectedLayer();
+          if (layer) updateSelectedLayer({ fontFamily: formatted }, true);
+          showToast(`Added "${formatted}"`);
+        } catch {
+          showToast(`Could not load "${formatted}"`);
+        }
+      }
+
+      // =========================================================================
+      // Inspector & List Rendering
+      // =========================================================================
+      function populateFontSelect() {
+        fontFamilySelect.innerHTML = '';
+        FONT_LIBRARY.forEach(f => {
+          const opt = document.createElement('option');
+          opt.value = f.name;
+          opt.textContent = `${f.name} — ${f.tag}`;
+          fontFamilySelect.appendChild(opt);
+        });
+      }
+
+      function renderDetectedList() {
+        detectedCountBadge.textContent = state.detectedBoxes.length;
+        if (state.detectedBoxes.length === 0) {
+          detectedList.innerHTML = `<div class="py-10 text-center text-xs text-zinc-400">All detected text is in Edits, or drag a box on the canvas to select text.</div>`;
+          return;
+        }
+        detectedList.innerHTML = '';
+        state.detectedBoxes.forEach((box, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full px-2.5 py-2 rounded-lg border border-transparent hover:border-zinc-200 hover:bg-zinc-50 flex items-center justify-between gap-2 text-left transition group';
+          const meta = box.pdfFontName ? mapPdfFontToWebFont(box.pdfFontName, box.pdfFontFamily).fontFamily : `${box.confidence}%`;
+          btn.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium text-zinc-900 truncate">${escapeHtml(box.text || `Text region #${idx + 1}`)}</div>
+              <div class="text-[10px] text-zinc-400 mt-0.5 truncate">${escapeHtml(meta)} · ${Math.round(box.w)}×${Math.round(box.h)}px</div>
+            </div>
+            <span class="text-[11px] font-medium text-blue-600 opacity-0 group-hover:opacity-100 transition shrink-0">Edit</span>
+          `;
+          btn.addEventListener('mouseenter', () => { state.hoveredBoxIdx = idx; renderOverlay(); });
+          btn.addEventListener('mouseleave', () => { state.hoveredBoxIdx = -1; renderOverlay(); });
+          btn.addEventListener('click', () => {
+            const target = state.detectedBoxes.splice(idx, 1)[0];
+            state.hoveredBoxIdx = -1;
+            createLayerFromBox(target);
+          });
+          detectedList.appendChild(btn);
+        });
+      }
+
+      function syncInspectorUI() {
+        const layer = getSelectedLayer();
+        layerCountBadge.textContent = state.layers.length;
+        clearAllLayersBtn.classList.toggle('hidden', state.layers.length === 0);
+
+        if (!layer) {
+          noSelectionState.classList.remove('hidden');
+          activeLayerControls.classList.add('hidden');
+          return;
+        }
+
+        noSelectionState.classList.add('hidden');
+        activeLayerControls.classList.remove('hidden');
+
+        const a = layer.analysis || {};
+        matchMetaText.textContent = a.matchLabel || `${layer.fontFamily} ${layer.fontWeight}`;
+        matchMethodBadge.textContent = a.matchMethod || 'Matched';
+
+        const sug = (a.suggestions && a.suggestions.length) ? a.suggestions : [];
+        fontSuggestions.innerHTML = '';
+        const previewWord = (layer.matchSampleWord || layer.text || 'Sample').slice(0, 18);
+
+        sug.forEach(item => {
+          const isCurrent = layer.fontFamily === item.name && layer.fontWeight === item.weight && layer.italic === !!item.italic;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = isCurrent
+            ? 'w-full px-2.5 py-1.5 rounded-lg border border-blue-600 bg-blue-50/50 flex items-center justify-between gap-2 text-left transition'
+            : 'w-full px-2.5 py-1.5 rounded-lg border border-zinc-200/80 bg-white hover:bg-zinc-50 flex items-center justify-between gap-2 text-left transition';
+          const safeFont = escapeHtml(sanitizeFontName(item.name));
+          btn.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="text-xs text-zinc-900 truncate" style="font-family:'${safeFont}',sans-serif; font-weight:${item.weight || 400}; font-style:${item.italic ? 'italic' : 'normal'}">${escapeHtml(previewWord)}</div>
+              <div class="text-[10px] text-zinc-400 truncate">${escapeHtml(item.name)} · ${item.weight || 400}${item.italic ? ' Italic' : ''}</div>
+            </div>
+            ${item.score ? `<span class="font-mono-num text-[10px] text-zinc-500 shrink-0">${item.score}%</span>` : ''}
+          `;
+          btn.addEventListener('click', () => {
+            updateSelectedLayer({ fontFamily: item.name, fontWeight: item.weight || layer.fontWeight, italic: !!item.italic }, true);
+          });
+          fontSuggestions.appendChild(btn);
+        });
+
+        textInput.value = layer.text;
+        fontFamilySelect.value = layer.fontFamily;
+        fontSizeSlider.value = layer.fontSize; fontSizeVal.textContent = layer.fontSize + 'px';
+        fontWeightSlider.value = layer.fontWeight; fontWeightVal.textContent = layer.fontWeight;
+        letterSpacingSlider.value = layer.letterSpacing; letterSpacingVal.textContent = layer.letterSpacing + 'px';
+        rotationSlider.value = layer.rotation; rotationVal.textContent = layer.rotation + '°';
+
+        toggleItalicBtn.classList.toggle('bg-white', layer.italic);
+        toggleItalicBtn.classList.toggle('text-zinc-900', layer.italic);
+        toggleItalicBtn.classList.toggle('shadow-sm', layer.italic);
+
+        toggleUpperBtn.classList.toggle('bg-white', layer.uppercase);
+        toggleUpperBtn.classList.toggle('text-zinc-900', layer.uppercase);
+        toggleUpperBtn.classList.toggle('shadow-sm', layer.uppercase);
+
+        document.querySelectorAll('.align-btn').forEach(btn => {
+          const active = btn.dataset.align === layer.align;
+          btn.classList.toggle('bg-white', active);
+          btn.classList.toggle('text-zinc-900', active);
+          btn.classList.toggle('shadow-sm', active);
+        });
+
+        textColorPicker.value = sanitizeHexColor(layer.textColor);
+        textColorHex.value = sanitizeHexColor(layer.textColor);
+        inpaintModeSelect.value = layer.inpaintMode;
+        inpaintPadSlider.value = layer.inpaintPad; inpaintPadVal.textContent = layer.inpaintPad + 'px';
+
+        opacitySlider.value = layer.opacity; opacityVal.textContent = layer.opacity + '%';
+        blurSlider.value = layer.blur; blurVal.textContent = layer.blur + 'px';
+        grainSlider.value = layer.grain; grainVal.textContent = layer.grain + '%';
+
+        shadowToggle.checked = layer.shadow; shadowOptions.classList.toggle('hidden', !layer.shadow);
+        shadowColorPicker.value = sanitizeHexColor(layer.shadowColor);
+        shadowBlurSlider.value = layer.shadowBlur; shadowBlurVal.textContent = layer.shadowBlur + 'px';
+
+        strokeToggle.checked = layer.stroke; strokeOptions.classList.toggle('hidden', !layer.stroke);
+        strokeColorPicker.value = sanitizeHexColor(layer.strokeColor);
+        strokeWidthSlider.value = layer.strokeWidth; strokeWidthVal.textContent = layer.strokeWidth + 'px';
+
+        renderFontDiffPreview(layer);
+      }
+
+      function renderLayersList() {
+        layerCountBadge.textContent = state.layers.length;
+        clearAllLayersBtn.classList.toggle('hidden', state.layers.length === 0);
+
+        if (state.layers.length === 0) {
+          layersList.innerHTML = `<div class="py-10 text-center text-xs text-zinc-400">No text edits on this page yet.</div>`;
+          return;
+        }
+        layersList.innerHTML = '';
+        [...state.layers].reverse().forEach(layer => {
+          const isSelected = layer.id === state.selectedLayerId;
+          const card = document.createElement('div');
+          card.className = `px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition ${
+            isSelected ? 'border-blue-600 bg-blue-50/40' : 'border-zinc-200/80 hover:bg-zinc-50'
+          }`;
+          const safeFont = escapeHtml(sanitizeFontName(layer.fontFamily));
+          const left = document.createElement('div');
+          left.className = 'min-w-0 flex-1';
+          left.innerHTML = `
+            <div class="text-xs font-medium text-zinc-900 truncate" style="font-family:'${safeFont}',sans-serif">${escapeHtml(layer.text || '(Empty)')}</div>
+            <div class="text-[10px] text-zinc-400 truncate mt-0.5">${escapeHtml(layer.fontFamily)} · ${layer.fontSize}px</div>
+          `;
+          left.addEventListener('click', () => {
+            state.selectedLayerId = layer.id;
+            switchTab('style');
+            syncInspectorUI();
+            renderLayersList();
+            renderAll();
+          });
+
+          const actions = document.createElement('div');
+          actions.className = 'flex items-center gap-0.5 shrink-0';
+
+          const visBtn = document.createElement('button');
+          visBtn.type = 'button';
+          visBtn.className = 'p-1 rounded text-zinc-400 hover:text-zinc-800 transition';
+          visBtn.title = layer.visible ? 'Hide' : 'Show';
+          visBtn.innerHTML = `<i data-lucide="${layer.visible ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i>`;
+          visBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            layer.visible = !layer.visible;
+            pushHistory(); renderLayersList(); renderAll();
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'p-1 rounded text-zinc-400 hover:text-red-600 transition';
+          delBtn.title = 'Delete';
+          delBtn.innerHTML = `<i data-lucide="trash-2" class="w-3.5 h-3.5"></i>`;
+          delBtn.addEventListener('click', (e) => { e.stopPropagation(); deleteLayer(layer.id); });
+
+          actions.appendChild(visBtn); actions.appendChild(delBtn);
+          card.appendChild(left); card.appendChild(actions);
+          layersList.appendChild(card);
+        });
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function updateSelectedLayer(patch, recordHistory = false) {
+        const layer = getSelectedLayer();
+        if (!layer) return;
+        Object.assign(layer, patch);
+        if (recordHistory) pushHistory();
+        syncInspectorUI();
+        renderLayersList();
+        renderAll();
+      }
+
+      function deleteLayer(id) {
+        state.layers = state.layers.filter(l => l.id !== id);
+        if (state.selectedLayerId === id) {
+          state.selectedLayerId = state.layers.length ? state.layers[state.layers.length - 1].id : null;
+        }
+        pushHistory(); syncInspectorUI(); renderLayersList(); renderAll();
+      }
+
+      function switchTab(tab) {
+        detectedPanel.classList.toggle('hidden', tab !== 'detected');
+        stylePanel.classList.toggle('hidden', tab !== 'style');
+        layersPanel.classList.toggle('hidden', tab !== 'layers');
+        const active = 'py-2.5 flex items-center justify-center gap-1.5 text-zinc-900 border-b-2 border-zinc-900 transition';
+        const idle = 'py-2.5 flex items-center justify-center gap-1.5 text-zinc-400 hover:text-zinc-700 border-b-2 border-transparent transition';
+        tabDetectedBtn.className = tab === 'detected' ? active : idle;
+        tabStyleBtn.className = tab === 'style' ? active : idle;
+        tabLayersBtn.className = tab === 'layers' ? active : idle;
+      }
+
+      function updateBoxesToggleUI() {
+        toggleBoxesBtn.className = state.showDetectedBoxes
+          ? 'p-1.5 rounded-full text-blue-600 bg-blue-50 transition'
+          : 'p-1.5 rounded-full text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition';
+      }
+
+      function setTool(tool) {
+        state.tool = tool;
+        const active = 'px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 bg-zinc-900 text-white transition';
+        const idle = 'px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 transition';
+        toolSelectBtn.className = tool === 'select' ? active : idle;
+        toolMoveBtn.className = tool === 'move' ? active : idle;
+        toolEyedropperBtn.className = tool === 'eyedropper'
+          ? 'p-1.5 rounded-full bg-zinc-900 text-white transition'
+          : 'p-1.5 rounded-full text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 transition';
+        mainCanvas.style.cursor = tool === 'select' ? 'crosshair' : tool === 'move' ? 'move' : 'copy';
+      }
+
+      // =========================================================================
+      // File Upload Handler (Supports PDF + PNG/JPG/WebP)
+      // =========================================================================
+      function handleUploadedFile(file) {
+        if (!file) return;
+        const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+        if (isPdf) {
+          const reader = new FileReader();
+          reader.onload = async (ev) => {
+            await loadPdfFromBytes(new Uint8Array(ev.target.result), file.name);
+            highlightSampleButton('');
+          };
+          reader.readAsArrayBuffer(file);
+          return;
+        }
+        if (!file.type.startsWith('image/')) {
+          showToast('Upload a PDF, PNG, JPG, or WebP file');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 2000;
+            let w = img.naturalWidth, h = img.naturalHeight;
+            if (Math.max(w, h) > maxDim) {
+              const r = maxDim / Math.max(w, h);
+              w = Math.round(w * r); h = Math.round(h * r);
+            }
+            state.mode = 'image';
+            state.pdfDoc = null; state.pdfBytes = null;
+            state.docTitle = file.name;
+            state.sourceCanvas.width = w; state.sourceCanvas.height = h;
+            state.sourceCanvas.getContext('2d').drawImage(img, 0, 0, w, h);
+
+            state.width = w; state.height = h;
+            mainCanvas.width = w; mainCanvas.height = h;
+            overlayCanvas.width = w; overlayCanvas.height = h;
+            state.layers = []; state.selectedLayerId = null; state.detectedBoxes = [];
+            state.zoom = 'fit';
+
+            highlightSampleButton('');
+            updateModeUI();
+            setExportFormat('png');
+            state.history = []; state.historyIndex = -1;
+            pushHistory(); applyZoom(); switchTab('detected');
+            syncInspectorUI(); renderLayersList(); renderDetectedList(); renderAll();
+            runAutoDetectOCR();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // =========================================================================
+      // Export Engine (Real Vector PDF via pdf-lib OR Lossless PNG / JPG)
+      // =========================================================================
+      function setExportFormat(fmt) {
+        state.exportFormat = fmt;
+        const active = 'py-2 rounded-lg border border-zinc-900 bg-zinc-900 text-white text-xs font-medium transition';
+        const idle = 'py-2 rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-medium transition';
+        exportFormatPdf.className = fmt === 'pdf' ? active : idle;
+        exportFormatPng.className = fmt === 'png' ? active : idle;
+        exportFormatJpg.className = fmt === 'jpg' ? active : idle;
+      }
+
+      async function exportDocument() {
+        const name = (exportFilename.value.trim() || 'kerno-edited').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const prevCompare = state.compareOriginal;
+        state.compareOriginal = false;
+        renderAll();
+
+        if (state.exportFormat === 'pdf' && window.PDFLib) {
+          try {
+            const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+            if (state.mode === 'pdf' && state.pdfBytes) {
+              // Modify the original PDF directly via pdf-lib preserving vector quality!
+              state.pageLayers[state.pdfCurrentPage] = state.layers;
+              const pdfDoc = await PDFDocument.load(new Uint8Array(state.pdfBytes));
+              const stdFonts = {
+                sans: await pdfDoc.embedFont(StandardFonts.Helvetica),
+                sansBold: await pdfDoc.embedFont(StandardFonts.HelveticaBold),
+                sansItalic: await pdfDoc.embedFont(StandardFonts.HelveticaOblique),
+                serif: await pdfDoc.embedFont(StandardFonts.TimesRoman),
+                serifBold: await pdfDoc.embedFont(StandardFonts.TimesRomanBold),
+                serifItalic: await pdfDoc.embedFont(StandardFonts.TimesRomanItalic),
+                mono: await pdfDoc.embedFont(StandardFonts.Courier),
+                monoBold: await pdfDoc.embedFont(StandardFonts.CourierBold)
+              };
+
+              const pages = pdfDoc.getPages();
+              for (const [pageNumStr, pageEdits] of Object.entries(state.pageLayers)) {
+                const pIdx = parseInt(pageNumStr, 10) - 1;
+                if (pIdx < 0 || pIdx >= pages.length || !pageEdits || !pageEdits.length) continue;
+                const page = pages[pIdx];
+                const { width: pw, height: ph } = page.getSize();
+                const scX = pw / state.width, scY = ph / state.height;
+
+                for (const l of pageEdits) {
+                  if (!l.visible) continue;
+                  const rx = (l.x - l.inpaintPad) * scX;
+                  const rw = (l.w + l.inpaintPad * 2) * scX;
+                  const rh = (l.h + l.inpaintPad * 2) * scY;
+                  const ry = ph - (l.y + l.h + l.inpaintPad) * scY;
+
+                  if (l.inpaintMode !== 'none') {
+                    const bg = hexToRgbNorm(l.bgColorHex || '#FFFFFF');
+                    page.drawRectangle({ x: rx, y: ry, width: rw, height: rh, color: rgb(bg.r, bg.g, bg.b) });
+                  }
+
+                  const fg = hexToRgbNorm(l.textColor);
+                  const meta = FONT_LIBRARY.find(f => f.name === l.fontFamily);
+                  const cat = meta ? meta.category : 'sans';
+                  const bold = l.fontWeight >= 600;
+                  let pdfFont = stdFonts.sans;
+                  if (cat === 'serif') pdfFont = l.italic ? stdFonts.serifItalic : bold ? stdFonts.serifBold : stdFonts.serif;
+                  else if (cat === 'mono') pdfFont = bold ? stdFonts.monoBold : stdFonts.mono;
+                  else pdfFont = l.italic ? stdFonts.sansItalic : bold ? stdFonts.sansBold : stdFonts.sans;
+
+                  const ptSize = Math.max(6, l.fontSize * scY);
+                  const textStr = (l.uppercase ? l.text.toUpperCase() : l.text).replace(/[^\x20-\x7E\n]/g, ' ');
+                  const lines = textStr.split('\n');
+                  lines.forEach((line, li) => {
+                    const baselineY = ph - (l.y + l.h * 0.78 + li * l.fontSize * 1.18) * scY;
+                    page.drawText(line, { x: l.x * scX, y: baselineY, size: ptSize, font: pdfFont, color: rgb(fg.r, fg.g, fg.b) });
+                  });
+                }
+              }
+
+              const outBytes = await pdfDoc.save();
+              const blob = new Blob([outBytes], { type: 'application/pdf' });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.download = `${name}.pdf`;
+              link.href = url;
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } else {
+              // Wrap edited raster image into a crisp PDF
+              const pdfDoc = await PDFDocument.create();
+              const pngBytes = await new Promise(r => mainCanvas.toBlob(b => b.arrayBuffer().then(r), 'image/png'));
+              const pngImg = await pdfDoc.embedPng(pngBytes);
+              const page = pdfDoc.addPage([state.width * 0.75, state.height * 0.75]);
+              page.drawImage(pngImg, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() });
+              const outBytes = await pdfDoc.save();
+              const blob = new Blob([outBytes], { type: 'application/pdf' });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.download = `${name}.pdf`;
+              link.href = url;
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+            showToast(`Exported ${name}.pdf`);
+          } catch {
+            showToast('PDF export error — try PNG export');
+          }
+        } else {
+          const mime = state.exportFormat === 'jpg' ? 'image/jpeg' : 'image/png';
+          const ext = state.exportFormat === 'jpg' ? 'jpg' : 'png';
+          const link = document.createElement('a');
+          link.download = `${name}.${ext}`;
+          link.href = mainCanvas.toDataURL(mime, 0.94);
+          link.click();
+          link.href = '';
+          showToast(`Exported ${name}.${ext}`);
+        }
+
+        state.compareOriginal = prevCompare;
+        renderAll();
+        exportModal.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // Canvas Pointer Handling
+      // =========================================================================
+      function getCanvasPoint(e) {
+        const rect = mainCanvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: clamp(((clientX - rect.left) / rect.width) * state.width, 0, state.width),
+          y: clamp(((clientY - rect.top) / rect.height) * state.height, 0, state.height)
+        };
+      }
+
+      function hitTestResizeHandle(pt, layer) {
+        const tol = 14 / state.computedScale;
+        return Math.abs(pt.x - (layer.x + layer.w)) <= tol && Math.abs(pt.y - (layer.y + layer.h)) <= tol;
+      }
+
+      function hitTestBox(pt, box) {
+        return pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h;
+      }
+
+      function onPointerDown(e) {
+        if (e.button && e.button !== 0) return;
+        const pt = getCanvasPoint(e);
+
+        if (state.tool === 'eyedropper') {
+          const px = state.sourceCanvas.getContext('2d', { willReadFrequently: true }).getImageData(Math.floor(pt.x), Math.floor(pt.y), 1, 1).data;
+          const hex = rgbToHex(px[0], px[1], px[2]);
+          if (getSelectedLayer()) updateSelectedLayer({ textColor: hex }, true);
+          showToast(`Sampled ${hex.toUpperCase()}`);
+          setTool('select');
+          return;
+        }
+
+        const sel = getSelectedLayer();
+        if (sel && sel.visible && hitTestResizeHandle(pt, sel)) {
+          state.isDragging = true; state.dragMode = 'resize-br';
+          state.dragStart = pt; state.dragLayerOrig = { x: sel.x, y: sel.y, w: sel.w, h: sel.h };
+          return;
+        }
+
+        for (let i = state.layers.length - 1; i >= 0; i--) {
+          const l = state.layers[i];
+          if (l.visible && hitTestBox(pt, l)) {
+            state.selectedLayerId = l.id;
+            state.isDragging = true; state.dragMode = 'move';
+            state.dragStart = pt; state.dragLayerOrig = { x: l.x, y: l.y, w: l.w, h: l.h };
+            switchTab('style'); syncInspectorUI(); renderLayersList(); renderAll();
+            return;
+          }
+        }
+
+        if (state.showDetectedBoxes) {
+          for (let i = 0; i < state.detectedBoxes.length; i++) {
+            const box = state.detectedBoxes[i];
+            if (hitTestBox(pt, box)) {
+              state.detectedBoxes.splice(i, 1);
+              state.hoveredBoxIdx = -1;
+              createLayerFromBox(box);
+              return;
+            }
+          }
+        }
+
+        if (state.tool === 'select') {
+          state.isDragging = true; state.dragMode = 'select';
+          state.dragStart = pt; state.dragCurrent = pt;
+          renderOverlay();
+        } else {
+          state.selectedLayerId = null;
+          syncInspectorUI(); renderLayersList(); renderAll();
+        }
+      }
+
+      function onPointerMove(e) {
+        const pt = getCanvasPoint(e);
+        if (!state.isDragging) {
+          if (state.showDetectedBoxes && e.target === mainCanvas) {
+            let found = -1;
+            for (let i = 0; i < state.detectedBoxes.length; i++) if (hitTestBox(pt, state.detectedBoxes[i])) { found = i; break; }
+            if (found !== state.hoveredBoxIdx) {
+              state.hoveredBoxIdx = found;
+              mainCanvas.style.cursor = found >= 0 ? 'pointer' : (state.tool === 'select' ? 'crosshair' : state.tool === 'move' ? 'move' : 'copy');
+              renderOverlay();
+            }
+          }
+          return;
+        }
+
+        if (state.dragMode === 'select') {
+          state.dragCurrent = pt; renderOverlay();
+        } else if (state.dragMode === 'move') {
+          const sel = getSelectedLayer(); if (!sel) return;
+          sel.x = clamp(Math.round(state.dragLayerOrig.x + (pt.x - state.dragStart.x)), 0, state.width - sel.w);
+          sel.y = clamp(Math.round(state.dragLayerOrig.y + (pt.y - state.dragStart.y)), 0, state.height - sel.h);
+          renderAll();
+        } else if (state.dragMode === 'resize-br') {
+          const sel = getSelectedLayer(); if (!sel) return;
+          sel.w = clamp(Math.round(state.dragLayerOrig.w + (pt.x - state.dragStart.x)), 20, state.width - sel.x);
+          sel.h = clamp(Math.round(state.dragLayerOrig.h + (pt.y - state.dragStart.y)), 14, state.height - sel.y);
+          renderAll();
+        }
+      }
+
+      function onPointerUp() {
+        if (!state.isDragging) return;
+        if (state.dragMode === 'select' && state.dragStart && state.dragCurrent) {
+          const rx = Math.min(state.dragStart.x, state.dragCurrent.x);
+          const ry = Math.min(state.dragStart.y, state.dragCurrent.y);
+          const rw = Math.abs(state.dragCurrent.x - state.dragStart.x);
+          const rh = Math.abs(state.dragCurrent.y - state.dragStart.y);
+          if (rw >= 16 && rh >= 10) createLayerFromBox({ x: rx, y: ry, w: rw, h: rh });
+        } else if (state.dragMode === 'move' || state.dragMode === 'resize-br') {
+          pushHistory();
+        }
+        state.isDragging = false; state.dragMode = null; state.dragStart = null; state.dragCurrent = null;
+        renderOverlay();
+      }
+
+      // =========================================================================
+      // Event Wiring
+      // =========================================================================
+      mainCanvas.addEventListener('mousedown', onPointerDown);
+      window.addEventListener('mousemove', onPointerMove);
+      window.addEventListener('mouseup', onPointerUp);
+      mainCanvas.addEventListener('touchstart', (e) => { e.preventDefault(); onPointerDown(e); }, { passive: false });
+      window.addEventListener('touchmove', (e) => { if (state.isDragging) { e.preventDefault(); onPointerMove(e); } }, { passive: false });
+      window.addEventListener('touchend', onPointerUp);
+
+      canvasViewport.addEventListener('dragover', (e) => { e.preventDefault(); });
+      canvasViewport.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) handleUploadedFile(e.dataTransfer.files[0]);
+      });
+
+      fileUploadInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleUploadedFile(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      customFontUpload.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) loadLocalCustomFont(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      loadGoogleFontBtn.addEventListener('click', loadDynamicGoogleFont);
+      googleFontInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadDynamicGoogleFont(); });
+
+      document.querySelectorAll('.sample-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (btn.dataset.sample === 'pdf-invoice') generateBuiltInSamplePdf();
+          else generateSampleImage(btn.dataset.sample);
+        });
+      });
+
+      prevPageBtn.addEventListener('click', () => { if (state.pdfCurrentPage > 1) renderPdfPage(state.pdfCurrentPage - 1); });
+      nextPageBtn.addEventListener('click', () => { if (state.pdfCurrentPage < state.pdfPageCount) renderPdfPage(state.pdfCurrentPage + 1); });
+
+      toolSelectBtn.addEventListener('click', () => setTool('select'));
+      toolMoveBtn.addEventListener('click', () => setTool('move'));
+      toolEyedropperBtn.addEventListener('click', () => setTool('eyedropper'));
+      pickColorInlineBtn.addEventListener('click', () => setTool('eyedropper'));
+
+      const triggerRescan = () => {
+        if (state.mode === 'pdf' && state.pdfDoc) renderPdfPage(state.pdfCurrentPage);
+        else runAutoDetectOCR();
+      };
+      autoDetectBtn.addEventListener('click', () => { switchTab('detected'); triggerRescan(); });
+      rescanBtn.addEventListener('click', triggerRescan);
+      function setGranularity(mode) {
+        if (state.granularity === mode) return;
+        state.granularity = mode;
+        const activeCls = 'px-2 py-0.5 rounded-full bg-white text-zinc-900 shadow-sm transition';
+        const idleCls = 'px-2 py-0.5 rounded-full text-zinc-500 hover:text-zinc-900 transition';
+        modeLinesBtn.className = mode === 'lines' ? activeCls : idleCls;
+        modeWordsBtn.className = mode === 'words' ? activeCls : idleCls;
+        triggerRescan();
+      }
+      modeLinesBtn.addEventListener('click', () => setGranularity('lines'));
+      modeWordsBtn.addEventListener('click', () => setGranularity('words'));
+
+      toggleBoxesBtn.addEventListener('click', () => {
+        state.showDetectedBoxes = !state.showDetectedBoxes;
+        updateBoxesToggleUI();
+        renderOverlay();
+      });
+
+      undoBtn.addEventListener('click', () => restoreHistory(state.historyIndex - 1));
+      redoBtn.addEventListener('click', () => restoreHistory(state.historyIndex + 1));
+
+      compareHoldBtn.addEventListener('mousedown', () => { state.compareOriginal = true; renderAll(); });
+      compareHoldBtn.addEventListener('mouseup', () => { state.compareOriginal = false; renderAll(); });
+      compareHoldBtn.addEventListener('mouseleave', () => { if (state.compareOriginal) { state.compareOriginal = false; renderAll(); } });
+      compareHoldBtn.addEventListener('touchstart', (e) => { e.preventDefault(); state.compareOriginal = true; renderAll(); });
+      compareHoldBtn.addEventListener('touchend', () => { state.compareOriginal = false; renderAll(); });
+
+      zoomInBtn.addEventListener('click', () => { state.zoom = clamp((state.zoom === 'fit' ? state.computedScale : state.zoom) * 1.2, 0.25, 3); applyZoom(); });
+      zoomOutBtn.addEventListener('click', () => { state.zoom = clamp((state.zoom === 'fit' ? state.computedScale : state.zoom) / 1.2, 0.25, 3); applyZoom(); });
+      zoomResetBtn.addEventListener('click', () => { state.zoom = 'fit'; applyZoom(); });
+
+      tabDetectedBtn.addEventListener('click', () => switchTab('detected'));
+      tabStyleBtn.addEventListener('click', () => switchTab('style'));
+      tabLayersBtn.addEventListener('click', () => switchTab('layers'));
+
+      textInput.addEventListener('input', () => updateSelectedLayer({ text: textInput.value }, false));
+      textInput.addEventListener('change', () => pushHistory());
+      fontFamilySelect.addEventListener('change', () => updateSelectedLayer({ fontFamily: fontFamilySelect.value }, true));
+
+      reanalyzeBtn.addEventListener('click', () => {
+        const layer = getSelectedLayer(); if (!layer) return;
+        const bestW = layer.matchWordBox ? { ...layer.matchWordBox, text: layer.matchSampleWord || layer.text } : null;
+        const style = analyzeRegionStyle(layer, layer.originalText || layer.text, bestW);
+        updateSelectedLayer({
+          fontFamily: style.matchedFont, fontSize: style.fontSize, fontWeight: style.fontWeight,
+          italic: style.italic, textColor: style.textColor, grain: style.grain,
+          inpaintMode: style.inpaintMode, analysis: style
+        }, true);
+        showToast(`Matched ${style.matchedFont} ${style.fontWeight}`);
+      });
+
+      deleteLayerBtn.addEventListener('click', () => { if (state.selectedLayerId) deleteLayer(state.selectedLayerId); });
+      clearAllLayersBtn.addEventListener('click', () => {
+        state.layers = []; state.selectedLayerId = null;
+        pushHistory(); syncInspectorUI(); renderLayersList(); renderAll();
+      });
+
+      toggleItalicBtn.addEventListener('click', () => { const l = getSelectedLayer(); if (l) updateSelectedLayer({ italic: !l.italic }, true); });
+      toggleUpperBtn.addEventListener('click', () => { const l = getSelectedLayer(); if (l) updateSelectedLayer({ uppercase: !l.uppercase }, true); });
+      document.querySelectorAll('.align-btn').forEach(btn => {
+        btn.addEventListener('click', () => updateSelectedLayer({ align: btn.dataset.align }, true));
+      });
+
+      const bindSlider = (el, key, isFloat = false) => {
+        el.addEventListener('input', () => updateSelectedLayer({ [key]: isFloat ? parseFloat(el.value) : parseInt(el.value, 10) }, false));
+        el.addEventListener('change', () => pushHistory());
+      };
+      bindSlider(fontSizeSlider, 'fontSize'); bindSlider(fontWeightSlider, 'fontWeight');
+      bindSlider(letterSpacingSlider, 'letterSpacing', true); bindSlider(rotationSlider, 'rotation', true);
+      bindSlider(inpaintPadSlider, 'inpaintPad'); bindSlider(opacitySlider, 'opacity');
+      bindSlider(blurSlider, 'blur', true); bindSlider(grainSlider, 'grain');
+      bindSlider(shadowBlurSlider, 'shadowBlur'); bindSlider(strokeWidthSlider, 'strokeWidth', true);
+
+      textColorPicker.addEventListener('input', () => updateSelectedLayer({ textColor: textColorPicker.value }, false));
+      textColorPicker.addEventListener('change', () => pushHistory());
+      textColorHex.addEventListener('change', () => {
+        const val = textColorHex.value.trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(val)) updateSelectedLayer({ textColor: val }, true);
+        else syncInspectorUI();
+      });
+
+      inpaintModeSelect.addEventListener('change', () => updateSelectedLayer({ inpaintMode: inpaintModeSelect.value }, true));
+      shadowToggle.addEventListener('change', () => updateSelectedLayer({ shadow: shadowToggle.checked }, true));
+      shadowColorPicker.addEventListener('input', () => updateSelectedLayer({ shadowColor: shadowColorPicker.value }, false));
+      shadowColorPicker.addEventListener('change', () => pushHistory());
+      strokeToggle.addEventListener('change', () => updateSelectedLayer({ stroke: strokeToggle.checked }, true));
+      strokeColorPicker.addEventListener('input', () => updateSelectedLayer({ strokeColor: strokeColorPicker.value }, false));
+      strokeColorPicker.addEventListener('change', () => pushHistory());
+
+      // Export Modal
+      exportBtn.addEventListener('click', () => exportModal.classList.remove('hidden'));
+      closeExportModalBtn.addEventListener('click', () => exportModal.classList.add('hidden'));
+      exportModal.addEventListener('click', (e) => { if (e.target === exportModal) exportModal.classList.add('hidden'); });
+      exportFormatPdf.addEventListener('click', () => setExportFormat('pdf'));
+      exportFormatPng.addEventListener('click', () => setExportFormat('png'));
+      exportFormatJpg.addEventListener('click', () => setExportFormat('jpg'));
+      downloadImageBtn.addEventListener('click', exportDocument);
+
+      copyImageBtn.addEventListener('click', async () => {
+        try {
+          const blob = await new Promise(resolve => mainCanvas.toBlob(resolve, 'image/png'));
+          if (navigator.clipboard && window.ClipboardItem) {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            showToast('Copied image to clipboard');
+          } else {
+            showToast('Use Download instead');
+          }
+        } catch {
+          showToast('Use Download instead');
+        }
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !inInput) {
+          e.preventDefault();
+          if (e.shiftKey) restoreHistory(state.historyIndex + 1); else restoreHistory(state.historyIndex - 1);
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !inInput) {
+          e.preventDefault(); restoreHistory(state.historyIndex + 1);
+        } else if (!inInput) {
+          if (e.key.toLowerCase() === 's') setTool('select');
+          else if (e.key.toLowerCase() === 'v') setTool('move');
+          else if (e.key.toLowerCase() === 'i') setTool('eyedropper');
+          else if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedLayerId) {
+            e.preventDefault(); deleteLayer(state.selectedLayerId);
+          }
+        }
+      });
+
+      // Ephemeral Privacy Cleanup: wipe all in-memory buffers & PDF bytes on unload
+      function wipeSessionMemory() {
+        try {
+          state.layers = []; state.pageLayers = {}; state.detectedBoxes = [];
+          state.history = []; state.pdfBytes = null; state.pdfDoc = null;
+          [state.sourceCanvas, mainCanvas, overlayCanvas, fontDiffCanvas].forEach(cv => {
+            if (cv) {
+              const c = cv.getContext('2d');
+              if (c) c.clearRect(0, 0, cv.width, cv.height);
+              cv.width = 1; cv.height = 1;
+            }
+          });
+          if (state.ocrWorker && typeof state.ocrWorker.terminate === 'function') {
+            state.ocrWorker.terminate(); state.ocrWorker = null;
+          }
+        } catch {
+          // Best-effort cleanup
+        }
+      }
+      window.addEventListener('pagehide', wipeSessionMemory);
+      window.addEventListener('beforeunload', wipeSessionMemory);
+      window.addEventListener('resize', applyZoom);
+
+      // =========================================================================
+      // Bootstrap
+      // =========================================================================
+      populateFontSelect();
+      if (window.lucide) window.lucide.createIcons();
+
+      const init = () => { generateBuiltInSamplePdf(); };
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(init);
+      } else {
+        window.onload = init;
+      }
+    })();
+  </script>
+</body>
+</html>

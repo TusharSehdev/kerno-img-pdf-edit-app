@@ -1,0 +1,479 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useEditorStore } from "@/store/useEditorStore";
+import { inpaintRegion } from "@/lib/inpaint/inpaintEngine";
+import { ensureGoogleFontLoaded } from "@/lib/font-match/customFonts";
+import { sanitizeFontName, sanitizeHexColor } from "@/lib/security/sanitize";
+import type { BoundingBox, TextBoxItem } from "@/types/editor";
+
+interface CanvasStageProps {
+  onCanvasReady: (canvas: HTMLCanvasElement | null) => void;
+}
+
+type DragAction =
+  | { kind: "pan"; startX: number; startY: number; origPanX: number; origPanY: number }
+  | { kind: "move"; boxId: string; startX: number; startY: number; origBox: BoundingBox }
+  | {
+      kind: "resize";
+      boxId: string;
+      corner: "nw" | "ne" | "sw" | "se";
+      startX: number;
+      startY: number;
+      origBox: BoundingBox;
+    }
+  | { kind: "marquee"; startX: number; startY: number; curX: number; curY: number };
+
+export function CanvasStage({ onCanvasReady }: CanvasStageProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const baseImageRef = useRef<HTMLImageElement | null>(null);
+
+  const pages = useEditorStore((s) => s.pages);
+  const currentPageIndex = useEditorStore((s) => s.currentPageIndex);
+  const boxesByPage = useEditorStore((s) => s.boxesByPage);
+  const tool = useEditorStore((s) => s.tool);
+  const zoom = useEditorStore((s) => s.zoom);
+  const panX = useEditorStore((s) => s.panX);
+  const panY = useEditorStore((s) => s.panY);
+  const showBoxes = useEditorStore((s) => s.showBoxes);
+  const isComparingOriginal = useEditorStore((s) => s.isComparingOriginal);
+  const selectedId = useEditorStore((s) => s.selectedId);
+  const isScanning = useEditorStore((s) => s.isScanning);
+  const scanStatus = useEditorStore((s) => s.scanStatus);
+
+  const setPan = useEditorStore((s) => s.setPan);
+  const setSelectedId = useEditorStore((s) => s.setSelectedId);
+  const updateBoxGeometry = useEditorStore((s) => s.updateBoxGeometry);
+  const updateBoxFont = useEditorStore((s) => s.updateBoxFont);
+  const pushHistoryCheckpoint = useEditorStore((s) => s.pushHistoryCheckpoint);
+  const addManualBox = useEditorStore((s) => s.addManualBox);
+  const setTool = useEditorStore((s) => s.setTool);
+
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [spacePressed, setSpacePressed] = useState(false);
+  const [drag, setDrag] = useState<DragAction | null>(null);
+  const [imageTick, setImageTick] = useState(0);
+
+  const currentPage = pages[currentPageIndex];
+  const boxes = boxesByPage[currentPageIndex] ?? [];
+
+  // Load base image whenever page changes
+  useEffect(() => {
+    if (!currentPage?.imageDataUrl) {
+      baseImageRef.current = null;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      baseImageRef.current = img;
+      setImageTick((t) => t + 1);
+    };
+    img.src = currentPage.imageDataUrl;
+  }, [currentPage?.imageDataUrl]);
+
+  // Composite base image + inpainted erasures + replacement typography
+  const drawComposite = useCallback(() => {
+    const canvas = canvasRef.current;
+    const img = baseImageRef.current;
+    if (!canvas || !img || !currentPage) return;
+
+    canvas.width = currentPage.width;
+    canvas.height = currentPage.height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    if (!isComparingOriginal) {
+      // 1. Inpaint original regions for edited or deleted boxes
+      for (const box of boxes) {
+        if (!box.isEdited && !box.isDeleted) continue;
+        if (box.source === "manual") continue;
+        inpaintRegion(ctx, box.originalBox, box.eraseMode, box.effects.grain);
+      }
+
+      // 2. Render replacement text
+      for (const box of boxes) {
+        if ((!box.isEdited && box.source !== "manual") || box.isDeleted || !box.text) continue;
+        ensureGoogleFontLoaded(box.font.family);
+        renderTextBoxOnCanvas(ctx, box);
+      }
+    }
+
+    onCanvasReady(canvas);
+  }, [boxes, currentPage, isComparingOriginal, onCanvasReady]);
+
+  useEffect(() => {
+    drawComposite();
+  }, [drawComposite, imageTick]);
+
+  // Spacebar pan listener
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !isInputTarget(e.target)) {
+        e.preventDefault();
+        setSpacePressed(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        setSpacePressed(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, []);
+
+  const toDocCoords = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((clientX - rect.left) / Math.max(1, rect.width)) * canvas.width,
+      y: ((clientY - rect.top) / Math.max(1, rect.height)) * canvas.height,
+    };
+  };
+
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (spacePressed || e.button === 1) {
+      setDrag({
+        kind: "pan",
+        startX: e.clientX,
+        startY: e.clientY,
+        origPanX: panX,
+        origPanY: panY,
+      });
+      return;
+    }
+
+    if (tool === "eyedropper") {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const pt = toDocCoords(e.clientX, e.clientY);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const px = Math.max(0, Math.min(canvas.width - 1, Math.floor(pt.x)));
+      const py = Math.max(0, Math.min(canvas.height - 1, Math.floor(pt.y)));
+      const d = ctx.getImageData(px, py, 1, 1).data;
+      const hex = `#${toHex(d[0])}${toHex(d[1])}${toHex(d[2])}`;
+      if (selectedId) {
+        updateBoxFont(selectedId, { color: hex });
+      }
+      setTool("select");
+      return;
+    }
+
+    if (e.shiftKey && canvasRef.current) {
+      const pt = toDocCoords(e.clientX, e.clientY);
+      setDrag({
+        kind: "marquee",
+        startX: pt.x,
+        startY: pt.y,
+        curX: pt.x,
+        curY: pt.y,
+      });
+      return;
+    }
+
+    // Clicked empty background
+    if (e.target === stageRef.current || e.target === canvasRef.current) {
+      setSelectedId(null);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!drag) return;
+    if (drag.kind === "pan") {
+      setPan(drag.origPanX + (e.clientX - drag.startX), drag.origPanY + (e.clientY - drag.startY));
+      return;
+    }
+
+    const pt = toDocCoords(e.clientX, e.clientY);
+    if (drag.kind === "move") {
+      const dx = pt.x - drag.startX;
+      const dy = pt.y - drag.startY;
+      updateBoxGeometry(
+        drag.boxId,
+        {
+          ...drag.origBox,
+          x: drag.origBox.x + dx,
+          y: drag.origBox.y + dy,
+        },
+        false
+      );
+      return;
+    }
+
+    if (drag.kind === "resize") {
+      const dx = pt.x - drag.startX;
+      const dy = pt.y - drag.startY;
+      const b = { ...drag.origBox };
+      if (drag.corner.includes("e")) b.w = Math.max(12, drag.origBox.w + dx);
+      if (drag.corner.includes("s")) b.h = Math.max(10, drag.origBox.h + dy);
+      if (drag.corner.includes("w")) {
+        const nw = Math.max(12, drag.origBox.w - dx);
+        b.x = drag.origBox.x + (drag.origBox.w - nw);
+        b.w = nw;
+      }
+      if (drag.corner.includes("n")) {
+        const nh = Math.max(10, drag.origBox.h - dy);
+        b.y = drag.origBox.y + (drag.origBox.h - nh);
+        b.h = nh;
+      }
+      updateBoxGeometry(drag.boxId, b, false);
+      return;
+    }
+
+    if (drag.kind === "marquee") {
+      setDrag({ ...drag, curX: pt.x, curY: pt.y });
+    }
+  };
+
+  const handlePointerUp = () => {
+    if (drag?.kind === "marquee") {
+      const x = Math.min(drag.startX, drag.curX);
+      const y = Math.min(drag.startY, drag.curY);
+      const w = Math.abs(drag.curX - drag.startX);
+      const h = Math.abs(drag.curY - drag.startY);
+      if (w >= 20 && h >= 12) {
+        addManualBox({ x, y, w, h });
+      }
+    }
+    setDrag(null);
+  };
+
+  const hoveredBox = boxes.find((b) => b.id === hoveredId);
+
+  return (
+    <div
+      ref={stageRef}
+      onPointerDown={handleStagePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      className={`kerno-canvas-mat relative flex-1 h-full overflow-hidden flex items-center justify-center select-none ${
+        spacePressed
+          ? "cursor-grab active:cursor-grabbing"
+          : tool === "eyedropper"
+          ? "cursor-crosshair"
+          : "cursor-default"
+      }`}
+    >
+      {isScanning && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 rounded-full border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-1 text-[11px] font-medium text-[#18181B] shadow-sm flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-[#2563EB] animate-ping" />
+          <span>{scanStatus || "Scanning document…"}</span>
+        </div>
+      )}
+
+      {isComparingOriginal && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 rounded-full bg-[#18181B] px-3 py-1 text-[11px] font-medium text-[#FFFFFF] shadow-sm">
+          Original Preview
+        </div>
+      )}
+
+      {currentPage ? (
+        <div
+          style={{
+            transform: `translate(${panX}px, ${panY}px) scale(${zoom})`,
+            transformOrigin: "center center",
+            width: currentPage.width,
+            height: currentPage.height,
+          }}
+          className="relative shrink-0 bg-[#FFFFFF] shadow-[0_12px_40px_rgba(24,24,27,0.10)] ring-1 ring-[#E4E4E7]"
+        >
+          <canvas
+            ref={canvasRef}
+            className="block w-full h-full"
+            aria-label="Kerno document canvas"
+          />
+
+          {/* Interactive bounding box overlays */}
+          {!isComparingOriginal &&
+            boxes.map((item) => {
+              const isSelected = item.id === selectedId;
+              const isHovered = item.id === hoveredId;
+              if (!showBoxes && !isSelected && !isHovered) return null;
+
+              return (
+                <div
+                  key={item.id}
+                  onPointerEnter={() => setHoveredId(item.id)}
+                  onPointerLeave={() => setHoveredId((prev) => (prev === item.id ? null : prev))}
+                  onPointerDown={(e) => {
+                    if (tool === "eyedropper" || spacePressed) return;
+                    e.stopPropagation();
+                    setSelectedId(item.id);
+                    if (tool === "move" || isSelected) {
+                      const pt = toDocCoords(e.clientX, e.clientY);
+                      pushHistoryCheckpoint();
+                      setDrag({
+                        kind: "move",
+                        boxId: item.id,
+                        startX: pt.x,
+                        startY: pt.y,
+                        origBox: { ...item.box },
+                      });
+                    }
+                  }}
+                  style={{
+                    left: item.box.x,
+                    top: item.box.y,
+                    width: item.box.w,
+                    height: item.box.h,
+                  }}
+                  className={`absolute transition-colors ${
+                    tool === "move" ? "cursor-move" : "cursor-pointer"
+                  } ${
+                    isSelected
+                      ? "ring-2 ring-[#2563EB] bg-[#2563EB]/5"
+                      : isHovered
+                      ? "ring-1 ring-[#2563EB]/80 bg-[#2563EB]/5"
+                      : item.isEdited
+                      ? "ring-1 ring-[#2563EB]/45"
+                      : "ring-1 ring-[#18181B]/15 hover:ring-[#2563EB]/70"
+                  }`}
+                >
+                  {/* Hover-only serene tooltip */}
+                  {isHovered && !isSelected && (
+                    <div className="pointer-events-none absolute -top-7 left-0 z-30 max-w-[260px] truncate rounded bg-[#18181B] px-2 py-0.5 text-[11px] font-medium text-[#FFFFFF] shadow-sm">
+                      {item.isDeleted ? "(Deleted)" : item.text || item.originalText}
+                    </div>
+                  )}
+
+                  {/* Corner resize handles for selected box */}
+                  {isSelected &&
+                    (["nw", "ne", "sw", "se"] as const).map((corner) => (
+                      <div
+                        key={corner}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const pt = toDocCoords(e.clientX, e.clientY);
+                          pushHistoryCheckpoint();
+                          setDrag({
+                            kind: "resize",
+                            boxId: item.id,
+                            corner,
+                            startX: pt.x,
+                            startY: pt.y,
+                            origBox: { ...item.box },
+                          });
+                        }}
+                        className={`absolute w-2.5 h-2.5 rounded-[2px] bg-[#FFFFFF] border-[1.5px] border-[#2563EB] ${
+                          corner === "nw"
+                            ? "-top-1.5 -left-1.5 cursor-nwse-resize"
+                            : corner === "ne"
+                            ? "-top-1.5 -right-1.5 cursor-nesw-resize"
+                            : corner === "sw"
+                            ? "-bottom-1.5 -left-1.5 cursor-nesw-resize"
+                            : "-bottom-1.5 -right-1.5 cursor-nwse-resize"
+                        }`}
+                      />
+                    ))}
+                </div>
+              );
+            })}
+
+          {/* Shift+Drag manual marquee box */}
+          {drag?.kind === "marquee" && (
+            <div
+              style={{
+                left: Math.min(drag.startX, drag.curX),
+                top: Math.min(drag.startY, drag.curY),
+                width: Math.abs(drag.curX - drag.startX),
+                height: Math.abs(drag.curY - drag.startY),
+              }}
+              className="pointer-events-none absolute border border-dashed border-[#2563EB] bg-[#2563EB]/10"
+            />
+          )}
+        </div>
+      ) : (
+        <div className="text-center text-[13px] text-[#71717A]">
+          Loading studio document…
+        </div>
+      )}
+
+      {/* Subtle status pill when hovering */}
+      {hoveredBox && (
+        <div className="pointer-events-none absolute top-3 right-3 hidden xl:flex items-center gap-2 rounded-md border border-[#E4E4E7] bg-[#FFFFFF]/90 px-2.5 py-1 text-[11px] text-[#71717A]">
+          <span className="font-mono-tabular">
+            {Math.round(hoveredBox.box.w)}×{Math.round(hoveredBox.box.h)}
+          </span>
+          <span>·</span>
+          <span>{hoveredBox.font.family}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function renderTextBoxOnCanvas(ctx: CanvasRenderingContext2D, item: TextBoxItem) {
+  ctx.save();
+  const safeFamily = sanitizeFontName(item.font.family, "Inter");
+  const safeColor = sanitizeHexColor(item.font.color, "#18181B");
+
+  ctx.globalAlpha = Math.max(0, Math.min(1, item.effects.opacity));
+  if (item.effects.softness > 0) {
+    ctx.filter = `blur(${item.effects.softness}px)`;
+  }
+  if (item.effects.shadow) {
+    ctx.shadowColor = "rgba(24,24,27,0.28)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1.5;
+  }
+
+  ctx.font = `${item.font.style} ${item.font.weight} ${item.font.sizePx}px "${safeFamily}", sans-serif`;
+  ctx.fillStyle = safeColor;
+  ctx.textBaseline = "top";
+
+  const lines = item.text.split("\n");
+  const lineH = item.font.sizePx * item.font.lineHeight;
+
+  lines.forEach((line, idx) => {
+    const y = item.box.y + idx * lineH;
+    let x = item.box.x;
+    if (item.font.align === "center") {
+      const m = ctx.measureText(line);
+      x = item.box.x + (item.box.w - m.width) / 2;
+    } else if (item.font.align === "right") {
+      const m = ctx.measureText(line);
+      x = item.box.x + item.box.w - m.width;
+    }
+
+    if (item.effects.outline) {
+      ctx.strokeStyle = sanitizeHexColor(item.effects.outlineColor, "#FFFFFF");
+      ctx.lineWidth = Math.max(1.5, item.font.sizePx * 0.08);
+      ctx.strokeText(line, x, y);
+    }
+
+    if (item.font.letterSpacingPx === 0) {
+      ctx.fillText(line, x, y);
+    } else {
+      let cx = x;
+      for (const ch of line) {
+        ctx.fillText(ch, cx, y);
+        cx += ctx.measureText(ch).width + item.font.letterSpacingPx;
+      }
+    }
+  });
+
+  ctx.restore();
+}
+
+function toHex(n: number): string {
+  return Math.max(0, Math.min(255, Math.round(n)))
+    .toString(16)
+    .padStart(2, "0")
+    .toUpperCase();
+}
+
+function isInputTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
