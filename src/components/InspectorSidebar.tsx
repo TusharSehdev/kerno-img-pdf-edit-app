@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlignCenter,
   AlignLeft,
@@ -23,7 +23,7 @@ import {
   loadCustomFontFile,
 } from "@/lib/font-match/customFonts";
 import { GlyphDiffPreview } from "@/components/GlyphDiffPreview";
-import { matchFontInWorker } from "@/workers/workerClient";
+import { analyzeRegionAndMatchFont } from "@/lib/font-match/regionAnalyzer";
 import type { EraseMode, FontMatchResult, InspectorTab, SampleId } from "@/types/editor";
 
 interface InspectorSidebarProps {
@@ -62,6 +62,7 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
   const updateBoxEraseMode = useEditorStore((s) => s.updateBoxEraseMode);
   const updateBoxEffects = useEditorStore((s) => s.updateBoxEffects);
   const setBoxMatchMeta = useEditorStore((s) => s.setBoxMatchMeta);
+  const applyAnalyzedStyle = useEditorStore((s) => s.applyAnalyzedStyle);
   const deleteBox = useEditorStore((s) => s.deleteBox);
   const restoreBox = useEditorStore((s) => s.restoreBox);
 
@@ -69,26 +70,68 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
   const selected = boxes.find((b) => b.id === selectedId) ?? null;
   const editedBoxes = boxes.filter((b) => b.isEdited || b.isDeleted);
 
-  const handleRunFontMatch = async () => {
-    if (!selected) return;
-    const canvas = getCanvas();
-    if (!canvas) return;
-    setMatchingFont(true);
-    try {
-      const sampleBox = selected.matchSampleBox ?? selected.originalBox;
-      const sampleText = selected.matchSampleText ?? (selected.originalText || selected.text || "Sample");
-      const result = await matchFontInWorker(canvas, sampleBox, sampleText);
-      setMatchDiff(result);
-      setBoxMatchMeta(selected.id, result.best.score, result.candidates);
-      ensureGoogleFontLoaded(result.best.family);
-      updateBoxFont(selected.id, {
-        family: result.best.family,
-        weight: result.best.weight,
-        style: result.best.style,
-      });
-    } finally {
-      setMatchingFont(false);
+  const runAnalysisForBox = useCallback(
+    (boxItem: NonNullable<typeof selected>, isManual: boolean) => {
+      const canvas = getCanvas();
+      if (!canvas) return;
+      setMatchingFont(true);
+      try {
+        const sampleBox = boxItem.matchSampleBox ?? boxItem.originalBox;
+        const sampleText =
+          boxItem.matchSampleText ?? (boxItem.originalText || boxItem.text || "Sample");
+        const analyzed = analyzeRegionAndMatchFont(
+          canvas,
+          boxItem.originalBox,
+          sampleBox,
+          sampleText
+        );
+        setMatchDiff(analyzed.matchResult);
+        const best = analyzed.matchResult?.best;
+        if (best) ensureGoogleFontLoaded(best.family);
+
+        if (isManual && best) {
+          setBoxMatchMeta(boxItem.id, best.score, analyzed.matchResult?.candidates);
+          updateBoxFont(boxItem.id, {
+            family: best.family,
+            weight: best.weight,
+            style: best.style,
+          });
+        } else {
+          applyAnalyzedStyle(
+            boxItem.id,
+            {
+              color: analyzed.textColor,
+              sizePx: analyzed.fontSize,
+              weight: analyzed.fontWeight,
+              style: analyzed.italic ? "italic" : "normal",
+              ...(best ? { family: best.family } : {}),
+            },
+            analyzed.grain,
+            best?.score,
+            analyzed.matchResult?.candidates
+          );
+        }
+      } finally {
+        setMatchingFont(false);
+      }
+    },
+    [applyAnalyzedStyle, getCanvas, setBoxMatchMeta, updateBoxFont]
+  );
+
+  // Auto-analyze raster OCR / CV boxes immediately on selection (like reference HTML)
+  useEffect(() => {
+    if (!selected) {
+      setMatchDiff(null);
+      return;
     }
+    if (selected.source !== "pdf-native" && selected.matchScore === undefined) {
+      runAnalysisForBox(selected, false);
+    }
+  }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleRunFontMatch = () => {
+    if (!selected) return;
+    runAnalysisForBox(selected, true);
   };
 
   const handleFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {

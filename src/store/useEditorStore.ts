@@ -95,6 +95,13 @@ interface EditorState {
     score: number,
     candidates: TextBoxItem["matchedCandidates"]
   ) => void;
+  applyAnalyzedStyle: (
+    id: string,
+    fontPatch: Partial<FontStyleSpec>,
+    grain: number,
+    score?: number,
+    candidates?: TextBoxItem["matchedCandidates"]
+  ) => void;
   deleteBox: (id: string) => void;
   restoreBox: (id: string) => void;
   addManualBox: (box: BoundingBox) => void;
@@ -334,6 +341,23 @@ export const useEditorStore = create<EditorState>()(
         if (!target) return;
         target.matchScore = score;
         target.matchedCandidates = candidates;
+      }),
+
+    applyAnalyzedStyle: (id, fontPatch, grain, score, candidates) =>
+      set((state) => {
+        const list = state.boxesByPage[state.currentPageIndex];
+        const target = list?.find((b) => b.id === id);
+        if (!target) return;
+        if (fontPatch.family !== undefined) {
+          fontPatch.family = sanitizeFontName(fontPatch.family, target.font.family);
+        }
+        if (fontPatch.color !== undefined) {
+          fontPatch.color = sanitizeHexColor(fontPatch.color, target.font.color);
+        }
+        Object.assign(target.font, fontPatch);
+        target.effects.grain = grain;
+        if (score !== undefined) target.matchScore = score;
+        if (candidates !== undefined) target.matchedCandidates = candidates;
       }),
 
     deleteBox: (id) =>
