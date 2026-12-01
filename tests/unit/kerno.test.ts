@@ -3,7 +3,11 @@ import { mapPdfFontToWebFont } from "@/lib/pdf/pdfFontMapper";
 import {
   computeDistanceTransform,
   computeSSIM,
+  computeZNCC,
   extractEdgesAndHOG,
+  extractTypographicProfile,
+  scoreCandidatePatch,
+  segmentGlyphColumns,
 } from "@/lib/font-match/ssimChamfer";
 import { boxIoU } from "@/lib/ocr/tesseractEngine";
 import { sanitizeFontName, sanitizeHexColor } from "@/lib/security/sanitize";
@@ -74,6 +78,85 @@ describe("computeSSIM", () => {
 
     expect(computeSSIM(a, a, w, h)).toBeCloseTo(1, 4);
     expect(computeSSIM(a, b, w, h)).toBeLessThan(0.2);
+  });
+});
+
+describe("ZNCC, glyph segmentation, and typographic profiler", () => {
+  it("computes ZNCC = 1.0 for identical patches and < 0.2 for inverted", () => {
+    const w = 10;
+    const h = 10;
+    const a = new Uint8ClampedArray(w * h);
+    const b = new Uint8ClampedArray(w * h);
+    for (let i = 0; i < w * h; i++) {
+      a[i] = i % 3 === 0 ? 240 : 20;
+      b[i] = 255 - a[i];
+    }
+    expect(computeZNCC(a, a, w, h)).toBeCloseTo(1, 4);
+    expect(computeZNCC(a, b, w, h)).toBeLessThan(0.2);
+  });
+
+  it("segments discrete glyph columns and detects monospace pitch uniformity", () => {
+    const w = 40;
+    const h = 20;
+    const patch = new Uint8ClampedArray(w * h);
+    // Draw 3 uniform 6px-wide glyphs spaced every 12px
+    for (const startX of [2, 14, 26]) {
+      for (let y = 3; y < 17; y++) {
+        for (let x = startX; x < startX + 6; x++) {
+          patch[y * w + x] = 255;
+        }
+      }
+    }
+    const glyphs = segmentGlyphColumns(patch, w, h);
+    expect(glyphs.length).toBe(3);
+    expect(glyphs.map((g) => g.width)).toEqual([6, 6, 6]);
+
+    const profile = extractTypographicProfile(patch, w, h);
+    expect(profile.monoScore).toBeGreaterThan(0.75);
+  });
+
+  it("distinguishes serif-like terminal flanges from uniform sans stems", () => {
+    const w = 24;
+    const h = 24;
+    const serifPatch = new Uint8ClampedArray(w * h);
+    const sansPatch = new Uint8ClampedArray(w * h);
+
+    // Sans vertical stem (uniform 4px width from y=2..21)
+    for (let y = 2; y <= 21; y++) {
+      for (let x = 10; x <= 13; x++) {
+        sansPatch[y * w + x] = 255;
+        serifPatch[y * w + x] = 255;
+      }
+    }
+    // Add wide horizontal serif feet at top (y=2..4) and bottom (y=19..21)
+    for (const y of [2, 3, 20, 21]) {
+      for (let x = 5; x <= 18; x++) {
+        serifPatch[y * w + x] = 255;
+      }
+    }
+
+    const sansProf = extractTypographicProfile(sansPatch, w, h);
+    const serifProf = extractTypographicProfile(serifPatch, w, h);
+    expect(serifProf.serifScore).toBeGreaterThan(sansProf.serifScore);
+
+    // Score identical vs mismatched
+    const identical = scoreCandidatePatch("SerifTest", 400, "normal", {
+      targetAlpha: serifPatch,
+      targetWidth: w,
+      targetHeight: h,
+      candidateAlpha: serifPatch,
+      candidateWidth: w,
+      candidateHeight: h,
+    });
+    const mismatched = scoreCandidatePatch("SansTest", 400, "normal", {
+      targetAlpha: serifPatch,
+      targetWidth: w,
+      targetHeight: h,
+      candidateAlpha: sansPatch,
+      candidateWidth: w,
+      candidateHeight: h,
+    });
+    expect(identical.score).toBeGreaterThan(mismatched.score + 15);
   });
 });
 

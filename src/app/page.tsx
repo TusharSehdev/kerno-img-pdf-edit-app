@@ -19,6 +19,7 @@ import type { PdfPageRender, SampleId } from "@/types/editor";
 
 export default function KernoStudioPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sourceCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
 
   const setDocument = useEditorStore((s) => s.setDocument);
@@ -267,10 +268,13 @@ export default function KernoStudioPage() {
           onCanvasReady={(c) => {
             canvasRef.current = c;
           }}
+          onSourceCanvasReady={(c) => {
+            sourceCanvasRef.current = c;
+          }}
           onDropFile={handleOpenFile}
         />
         <InspectorSidebar
-          getCanvas={() => canvasRef.current}
+          getCanvas={() => sourceCanvasRef.current ?? canvasRef.current}
           onSelectSample={handleSelectSample}
         />
         <FloatingDock onScan={handleScanCurrentPage} onFitZoom={handleFitZoom} />

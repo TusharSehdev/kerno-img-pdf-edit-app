@@ -9,6 +9,7 @@ import type { BoundingBox, TextBoxItem } from "@/types/editor";
 
 interface CanvasStageProps {
   onCanvasReady: (canvas: HTMLCanvasElement | null) => void;
+  onSourceCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
   onDropFile?: (file: File) => void;
 }
 
@@ -25,9 +26,10 @@ type DragAction =
     }
   | { kind: "marquee"; startX: number; startY: number; curX: number; curY: number };
 
-export function CanvasStage({ onCanvasReady, onDropFile }: CanvasStageProps) {
+export function CanvasStage({ onCanvasReady, onSourceCanvasReady, onDropFile }: CanvasStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sourceCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseImageRef = useRef<HTMLImageElement | null>(null);
 
   const pages = useEditorStore((s) => s.pages);
@@ -68,10 +70,19 @@ export function CanvasStage({ onCanvasReady, onDropFile }: CanvasStageProps) {
     const img = new Image();
     img.onload = () => {
       baseImageRef.current = img;
+      if (!sourceCanvasRef.current) {
+        sourceCanvasRef.current = document.createElement("canvas");
+      }
+      const sc = sourceCanvasRef.current;
+      sc.width = img.naturalWidth || img.width;
+      sc.height = img.naturalHeight || img.height;
+      const sctx = sc.getContext("2d", { willReadFrequently: true });
+      sctx?.drawImage(img, 0, 0);
+      onSourceCanvasReady?.(sc);
       setImageTick((t) => t + 1);
     };
     img.src = currentPage.imageDataUrl;
-  }, [currentPage?.imageDataUrl]);
+  }, [currentPage?.imageDataUrl, onSourceCanvasReady]);
 
   // Composite base image + inpainted erasures + replacement typography
   const drawComposite = useCallback(() => {

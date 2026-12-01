@@ -23,7 +23,10 @@ import {
   loadCustomFontFile,
 } from "@/lib/font-match/customFonts";
 import { GlyphDiffPreview } from "@/components/GlyphDiffPreview";
-import { analyzeRegionAndMatchFont } from "@/lib/font-match/regionAnalyzer";
+import {
+  analyzeRegionAndMatchFont,
+  buildFontDiffPreviewPatches,
+} from "@/lib/font-match/regionAnalyzer";
 import type { EraseMode, FontMatchResult, InspectorTab, SampleId } from "@/types/editor";
 
 interface InspectorSidebarProps {
@@ -40,10 +43,12 @@ const ERASE_MODES: Array<{ id: EraseMode; label: string }> = [
 
 export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebarProps) {
   const fontUploadRef = useRef<HTMLInputElement | null>(null);
+  const latestMatchReqRef = useRef(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [googleFontInput, setGoogleFontInput] = useState("");
   const [effectsOpen, setEffectsOpen] = useState(false);
   const [matchingFont, setMatchingFont] = useState(false);
+  const [detectedCategory, setDetectedCategory] = useState<"serif" | "sans" | "mono" | null>(null);
   const [matchDiff, setMatchDiff] = useState<FontMatchResult | null>(null);
 
   const activeTab = useEditorStore((s) => s.activeTab);
@@ -71,20 +76,25 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
   const editedBoxes = boxes.filter((b) => b.isEdited || b.isDeleted);
 
   const runAnalysisForBox = useCallback(
-    (boxItem: NonNullable<typeof selected>, isManual: boolean) => {
+    async (boxItem: NonNullable<typeof selected>, isManual: boolean) => {
       const canvas = getCanvas();
       if (!canvas) return;
+      const reqId = ++latestMatchReqRef.current;
       setMatchingFont(true);
       try {
         const sampleBox = boxItem.matchSampleBox ?? boxItem.originalBox;
         const sampleText =
           boxItem.matchSampleText ?? (boxItem.originalText || boxItem.text || "Sample");
-        const analyzed = analyzeRegionAndMatchFont(
+        const analyzed = await analyzeRegionAndMatchFont(
           canvas,
           boxItem.originalBox,
           sampleBox,
-          sampleText
+          sampleText,
+          customFonts
         );
+        if (reqId !== latestMatchReqRef.current) return;
+
+        setDetectedCategory(analyzed.detectedCategory);
         setMatchDiff(analyzed.matchResult);
         const best = analyzed.matchResult?.best;
         if (best) ensureGoogleFontLoaded(best.family);
@@ -112,26 +122,61 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
           );
         }
       } finally {
-        setMatchingFont(false);
+        if (reqId === latestMatchReqRef.current) {
+          setMatchingFont(false);
+        }
       }
     },
-    [applyAnalyzedStyle, getCanvas, setBoxMatchMeta, updateBoxFont]
+    [applyAnalyzedStyle, customFonts, getCanvas, setBoxMatchMeta, updateBoxFont]
   );
 
-  // Auto-analyze raster OCR / CV boxes immediately on selection (like reference HTML)
+  // Auto-analyze raster OCR / CV boxes immediately on selection
   useEffect(() => {
     if (!selected) {
       setMatchDiff(null);
+      setDetectedCategory(null);
       return;
     }
     if (selected.source !== "pdf-native" && selected.matchScore === undefined) {
-      runAnalysisForBox(selected, false);
+      void runAnalysisForBox(selected, false);
+    } else {
+      const canvas = getCanvas();
+      if (canvas) {
+        const sampleBox = selected.matchSampleBox ?? selected.originalBox;
+        const sampleText = selected.matchSampleText ?? (selected.originalText || selected.text || "Sample");
+        const patches = buildFontDiffPreviewPatches(
+          canvas,
+          sampleBox,
+          sampleText,
+          selected.font.family,
+          selected.font.weight,
+          selected.font.style
+        );
+        if (patches) {
+          setMatchDiff((prev) => ({
+            best: prev?.best ?? {
+              family: selected.font.family,
+              weight: selected.font.weight,
+              style: selected.font.style,
+              score: selected.matchScore ?? 95,
+              ssim: 90,
+              chamfer: 90,
+              aspectSim: 90,
+              hogSim: 90,
+              densitySim: 90,
+            },
+            candidates: selected.matchedCandidates ?? prev?.candidates ?? [],
+            targetPatch: patches.targetPatch,
+            matchedPatch: patches.matchedPatch,
+          }));
+        }
+      }
     }
-  }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selected?.id, selected?.font.family, selected?.font.weight, selected?.font.style]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleRunFontMatch = () => {
     if (!selected) return;
-    runAnalysisForBox(selected, true);
+    void runAnalysisForBox(selected, true);
   };
 
   const handleFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -407,9 +452,16 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
                 {/* 2. Font Match + Glyph Overlap Diff */}
                 <section className="space-y-2 pt-2 border-t border-[#E4E4E7]">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
-                      Font Match
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
+                        Font Match
+                      </span>
+                      {detectedCategory && (
+                        <span className="font-mono-tabular text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#F8F8F7] border border-[#E4E4E7] text-[#71717A]">
+                          {detectedCategory}
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1.5">
                       <input
                         ref={fontUploadRef}
@@ -447,9 +499,9 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
 
                   {selected.matchedCandidates && selected.matchedCandidates.length > 0 && (
                     <div className="flex flex-wrap gap-1">
-                      {selected.matchedCandidates.slice(0, 4).map((c) => (
+                      {selected.matchedCandidates.slice(0, 5).map((c) => (
                         <button
-                          key={`${c.family}-${c.weight}`}
+                          key={`${c.family}-${c.weight}-${c.style}`}
                           type="button"
                           onClick={() => {
                             ensureGoogleFontLoaded(c.family);
@@ -460,12 +512,15 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
                             });
                           }}
                           className={`rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
-                            selected.font.family === c.family
+                            selected.font.family === c.family &&
+                            selected.font.weight === c.weight
                               ? "border-[#2563EB] bg-[#2563EB]/10 text-[#2563EB]"
                               : "border-[#E4E4E7] text-[#71717A] hover:text-[#18181B]"
                           }`}
                         >
-                          {c.family} <span className="font-mono-tabular">{c.score}%</span>
+                          {c.family} {c.weight}
+                          {c.style === "italic" ? "i" : ""}{" "}
+                          <span className="font-mono-tabular">{c.score}%</span>
                         </button>
                       ))}
                     </div>

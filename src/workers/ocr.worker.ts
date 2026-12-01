@@ -40,8 +40,8 @@ self.onmessage = async (e: MessageEvent<OcrRequest>) => {
       workerBlobURL: false,
     });
     try {
-      const res1 = await worker.recognize(primaryBlob);
-      const res2 = await worker.recognize(invertedBlob);
+      const res1 = await worker.recognize(primaryBlob, {}, { blocks: true });
+      const res2 = await worker.recognize(invertedBlob, {}, { blocks: true });
 
       const lines1 = extractRawLines(res1.data);
       const lines2 = extractRawLines(res2.data);

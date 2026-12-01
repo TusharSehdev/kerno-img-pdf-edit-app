@@ -1,11 +1,20 @@
-import { FONT_CATALOG } from "@/lib/font-match/fontCatalog";
-import { ensureGoogleFontLoaded } from "@/lib/font-match/customFonts";
+import { FONT_CATALOG, type CatalogFont } from "@/lib/font-match/fontCatalog";
+import { preloadFontsForMatching } from "@/lib/font-match/customFonts";
 import {
   computeDistanceTransform,
   computeSSIM,
+  computeZNCC,
   extractEdgesAndHOG,
+  extractTypographicProfile,
+  segmentGlyphColumns,
+  type TypographicProfile,
 } from "@/lib/font-match/ssimChamfer";
-import type { BoundingBox, FontMatchCandidate, FontMatchResult } from "@/types/editor";
+import type {
+  BoundingBox,
+  CustomFontEntry,
+  FontMatchCandidate,
+  FontMatchResult,
+} from "@/types/editor";
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -47,12 +56,13 @@ export interface NormalizedTargetPatch {
   padPx: number;
   trueAspect: number;
   inkDensity: number;
+  profile: TypographicProfile;
+  glyphs: Array<{ x0: number; x1: number; width: number }>;
 }
 
 /**
- * Exact 1:1 port of extractNormalizedTargetPatch from reference HTML:
- * Computes perimeter median bgColor, Euclidean RGB distance, tight-crops foreground,
- * preserves true aspect ratio at TH=34 + 4px padding.
+ * Extracts a contrast-normalized, tight-cropped foreground patch at TH=40 + 4px padding,
+ * preserving exact aspect ratio and computing typographic features (serif, mono, x-height).
  */
 export function extractNormalizedTargetPatch(
   sourceCanvas: HTMLCanvasElement,
@@ -127,9 +137,9 @@ export function extractNormalizedTargetPatch(
   const fgW = Math.max(4, maxFx - minFx + 1);
   const fgH = Math.max(4, maxFy - minFy + 1);
   const trueAspect = fgW / fgH;
-  const TH = 34;
+  const TH = 40;
   const padPx = 4;
-  const TW = clamp(Math.round(TH * trueAspect), 24, 180);
+  const TW = clamp(Math.round(TH * trueAspect), 24, 220);
   const CW = TW + padPx * 2;
   const CH = TH + padPx * 2;
   const targetMap = new Uint8ClampedArray(CW * CH);
@@ -149,6 +159,8 @@ export function extractNormalizedTargetPatch(
   let edgeCount = 0;
   for (let i = 0; i < edges.length; i++) if (edges[i]) edgeCount++;
   const distTransform = computeDistanceTransform(edges, CW, CH);
+  const profile = extractTypographicProfile(targetMap, CW, CH);
+  const glyphs = segmentGlyphColumns(targetMap, CW, CH);
 
   return {
     map: targetMap,
@@ -163,11 +175,13 @@ export function extractNormalizedTargetPatch(
     padPx,
     trueAspect,
     inkDensity: inkSum / (TW * TH),
+    profile,
+    glyphs,
   };
 }
 
 /**
- * Exact 1:1 port of renderCandidatePatch from reference HTML.
+ * Renders a candidate font patch, tight-crops, and scales without aspect distortion.
  */
 export function renderCandidatePatch(
   sampleText: string,
@@ -177,15 +191,15 @@ export function renderCandidatePatch(
   target: NormalizedTargetPatch
 ): { map: Uint8ClampedArray; candAspect: number; inkDensity: number } | null {
   const testC = document.createElement("canvas");
-  testC.width = 640;
-  testC.height = 110;
+  testC.width = 760;
+  testC.height = 124;
   const tctx = testC.getContext("2d", { willReadFrequently: true });
   if (!tctx) return null;
 
   tctx.fillStyle = "#ffffff";
   tctx.textBaseline = "top";
-  tctx.font = `${italic ? "italic " : ""}${weight} 58px "${fontName}", sans-serif`;
-  tctx.fillText(sampleText, 16, 18);
+  tctx.font = `${italic ? "italic " : ""}${weight} 62px "${fontName}", sans-serif`;
+  tctx.fillText(sampleText, 18, 20);
 
   const img = tctx.getImageData(0, 0, testC.width, testC.height).data;
   let cMinX = testC.width,
@@ -234,26 +248,165 @@ export function renderCandidatePatch(
   };
 }
 
+/**
+ * Generates target & matched patches for any chosen font so the Cyan/Magenta Glyph Diff
+ * updates live when the user manually changes font family, weight, or italic.
+ */
+export function buildFontDiffPreviewPatches(
+  sourceCanvas: HTMLCanvasElement,
+  sampleBox: BoundingBox,
+  sampleText: string,
+  family: string,
+  weight: number,
+  style: "normal" | "italic"
+): {
+  targetPatch: { width: number; height: number; alpha: Uint8ClampedArray };
+  matchedPatch: { width: number; height: number; alpha: Uint8ClampedArray };
+} | null {
+  const clean = (sampleText || "").trim().slice(0, 22);
+  if (clean.length < 1) return null;
+  const target = extractNormalizedTargetPatch(sourceCanvas, sampleBox);
+  if (!target) return null;
+  const cand = renderCandidatePatch(clean, family, weight, style === "italic", target);
+  if (!cand) return null;
+  return {
+    targetPatch: { width: target.CW, height: target.CH, alpha: target.map },
+    matchedPatch: { width: target.CW, height: target.CH, alpha: cand.map },
+  };
+}
+
 export interface AnalyzedRegionStyle {
   textColor: string;
   fontSize: number;
   fontWeight: number;
   italic: boolean;
   grain: number;
+  detectedCategory: "serif" | "sans" | "mono";
   matchResult: FontMatchResult | null;
 }
 
 /**
- * Exact 1:1 port of analyzeRegionStyle + matchFontVisually from reference HTML:
- * Extracts true foreground ink color, stroke-based font weight, slant-based italic,
- * fgHeight-based font size, perimeter film grain, and runs SSIM + Chamfer + HOG font match.
+ * Computes per-glyph aligned similarity when target and candidate have matching glyph counts,
+ * completely eliminating inter-character kerning drift.
  */
-export function analyzeRegionAndMatchFont(
+function computePerGlyphAlignedScore(
+  target: NormalizedTargetPatch,
+  candMap: Uint8ClampedArray
+): number | null {
+  const candGlyphs = segmentGlyphColumns(candMap, target.CW, target.CH);
+  if (
+    target.glyphs.length < 2 ||
+    candGlyphs.length !== target.glyphs.length ||
+    target.glyphs.length > 14
+  ) {
+    return null;
+  }
+
+  const GW = 24;
+  const GH = target.CH;
+  let scoreSum = 0;
+
+  for (let g = 0; g < target.glyphs.length; g++) {
+    const tg = target.glyphs[g];
+    const cg = candGlyphs[g];
+    const tPatch = new Uint8ClampedArray(GW * GH);
+    const cPatch = new Uint8ClampedArray(GW * GH);
+
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        const tx = tg.x0 + Math.min(tg.width - 1, Math.floor((x / GW) * tg.width));
+        const cx = cg.x0 + Math.min(cg.width - 1, Math.floor((x / GW) * cg.width));
+        tPatch[y * GW + x] = target.map[y * target.CW + tx];
+        cPatch[y * GW + x] = candMap[y * target.CW + cx];
+      }
+    }
+
+    const ssim = computeSSIM(tPatch, cPatch, GW, GH);
+    const zncc = computeZNCC(tPatch, cPatch, GW, GH);
+    const widthSim =
+      1 - Math.min(1, Math.abs(tg.width - cg.width) / Math.max(tg.width, cg.width, 1));
+    scoreSum += 0.45 * ssim + 0.35 * zncc + 0.2 * widthSim;
+  }
+
+  return scoreSum / target.glyphs.length;
+}
+
+function selectSmartShortlist(
+  profile: TypographicProfile,
+  customFonts: CustomFontEntry[]
+): Array<{ family: string; category: CatalogFont["category"]; weights: number[]; hasItalic: boolean }> {
+  const customEntries = customFonts.map((f) => ({
+    family: f.family,
+    category: "sans" as const,
+    weights: [f.weight],
+    hasItalic: f.style === "italic",
+  }));
+
+  // Score catalog categories against detected typographic profile
+  const wantMono = profile.monoScore > 0.58;
+  const wantSerif = profile.serifScore > 0.38;
+
+  const scored = FONT_CATALOG.map((font) => {
+    let prior = 0;
+    if (wantMono && font.category === "mono") prior += 3;
+    else if (wantSerif && font.category === "serif") prior += 2.5;
+    else if (!wantSerif && !wantMono && (font.category === "sans" || font.category === "display"))
+      prior += 2;
+    // Always keep core office/editorial anchors in the pool
+    if (
+      [
+        "Inter",
+        "Arimo",
+        "Merriweather",
+        "Playfair Display",
+        "Tinos",
+        "Cousine",
+        "Oswald",
+        "Montserrat",
+        "Open Sans",
+        "Lora",
+      ].includes(font.family)
+    ) {
+      prior += 1;
+    }
+    return { font, prior };
+  });
+
+  scored.sort((a, b) => b.prior - a.prior);
+  const topCatalog = scored.slice(0, 22).map((s) => s.font);
+
+  const seen = new Set<string>();
+  const combined: Array<{
+    family: string;
+    category: CatalogFont["category"];
+    weights: number[];
+    hasItalic: boolean;
+  }> = [];
+
+  for (const item of [...customEntries, ...topCatalog]) {
+    const key = item.family.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    combined.push(item);
+  }
+
+  return combined;
+}
+
+/**
+ * Full async region analyzer & visual font matcher:
+ * 1. Analyzes foreground color, height, stroke weight, slant, grain, and typographic category.
+ * 2. Preloads Google Fonts via document.fonts.load BEFORE rendering candidate patches.
+ * 3. Scores candidates across weights & italics using shift-tolerant SSIM, Chamfer, ZNCC,
+ *    per-glyph alignment, HOG, aspect ratio, and typographic category prior.
+ */
+export async function analyzeRegionAndMatchFont(
   sourceCanvas: HTMLCanvasElement,
   box: BoundingBox,
   sampleBox: BoundingBox,
-  sampleText: string
-): AnalyzedRegionStyle {
+  sampleText: string,
+  customFonts: CustomFontEntry[] = []
+): Promise<AnalyzedRegionStyle> {
   const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true })!;
   const cw = sourceCanvas.width;
   const ch = sourceCanvas.height;
@@ -389,19 +542,40 @@ export function analyzeRegionAndMatchFont(
 
   const cleanText = (sampleText || "").trim().slice(0, 22);
   let matchResult: FontMatchResult | null = null;
+  let detectedCategory: "serif" | "sans" | "mono" = "sans";
 
   if (cleanText.length >= 2) {
     const target = extractNormalizedTargetPatch(sourceCanvas, sampleBox);
     if (target) {
-      const candidates: FontMatchCandidate[] = [];
-      const shortlist = FONT_CATALOG.slice(0, 16);
-      shortlist.forEach((f) => ensureGoogleFontLoaded(f.family));
+      if (target.profile.monoScore > 0.58) detectedCategory = "mono";
+      else if (target.profile.serifScore > 0.38) detectedCategory = "serif";
+
+      const shortlist = selectSmartShortlist(target.profile, customFonts);
+      const preloadSpecs: Array<{ family: string; weight: number; style: "normal" | "italic" }> =
+        [];
 
       for (const font of shortlist) {
         const sortedW = [...font.weights].sort(
           (a, b) => Math.abs(a - estWeight) - Math.abs(b - estWeight)
         );
-        const testWeights = sortedW.slice(0, 2);
+        for (const wgt of sortedW.slice(0, 3)) {
+          preloadSpecs.push({ family: font.family, weight: wgt, style: "normal" });
+          if (estItalic && font.hasItalic) {
+            preloadSpecs.push({ family: font.family, weight: wgt, style: "italic" });
+          }
+        }
+      }
+
+      // Critical fix: wait for fonts to actually load before canvas glyph rendering
+      await preloadFontsForMatching(preloadSpecs, 1600);
+
+      const candidates: FontMatchCandidate[] = [];
+
+      for (const font of shortlist) {
+        const sortedW = [...font.weights].sort(
+          (a, b) => Math.abs(a - estWeight) - Math.abs(b - estWeight)
+        );
+        const testWeights = sortedW.slice(0, 3);
         const testItalics = estItalic && font.hasItalic ? [true, false] : [false];
         let bestForFamily: { cand: FontMatchCandidate; raw: number } | null = null;
 
@@ -417,34 +591,56 @@ export function analyzeRegionAndMatchFont(
                 Math.abs(cand.candAspect - target.trueAspect) /
                   Math.max(target.trueAspect, cand.candAspect)
               );
-            const ssim = computeSSIM(target.map, cand.map, target.CW, target.CH);
+
             const { edges: cEdges, hog: cHog } = extractEdgesAndHOG(
               cand.map,
               target.CW,
               target.CH
             );
-
             let cEdgeCnt = 0;
-            let fwdSum = 0;
-            for (let i = 0; i < cEdges.length; i++) {
-              if (cEdges[i]) {
-                cEdgeCnt++;
-                fwdSum += Math.min(8, target.distTransform[i]);
+            for (let i = 0; i < cEdges.length; i++) if (cEdges[i]) cEdgeCnt++;
+            const cDT = computeDistanceTransform(cEdges, target.CW, target.CH);
+
+            // Shift-tolerant global SSIM + ZNCC + Bidirectional Chamfer
+            let bestSsim = 0;
+            let bestZncc = 0;
+            let bestChamfer = 0;
+            for (const dx of [-2, -1, 0, 1, 2]) {
+              const s = computeSSIM(target.map, cand.map, target.CW, target.CH, dx);
+              const z = computeZNCC(target.map, cand.map, target.CW, target.CH, dx);
+
+              let fwdSum = 0;
+              let bwdSum = 0;
+              for (let py2 = 0; py2 < target.CH; py2++) {
+                for (let px2 = 0; px2 < target.CW; px2++) {
+                  const iA = py2 * target.CW + px2;
+                  const pxB = px2 + dx;
+                  if (cEdges[iA]) {
+                    const d =
+                      pxB >= 0 && pxB < target.CW ? target.distTransform[py2 * target.CW + pxB] : 8;
+                    fwdSum += Math.min(8, d);
+                  }
+                  if (pxB >= 0 && pxB < target.CW && target.edges[py2 * target.CW + pxB]) {
+                    bwdSum += Math.min(8, cDT[iA]);
+                  }
+                }
+              }
+              const chSim = Math.exp(
+                -(
+                  ((cEdgeCnt > 0 ? fwdSum / cEdgeCnt : 8) +
+                    (target.edgeCount > 0 ? bwdSum / target.edgeCount : 8)) *
+                  0.5
+                ) / 2.2
+              );
+
+              if (s + z + chSim > bestSsim + bestZncc + bestChamfer) {
+                bestSsim = s;
+                bestZncc = z;
+                bestChamfer = chSim;
               }
             }
-            const cDT = computeDistanceTransform(cEdges, target.CW, target.CH);
-            let bwdSum = 0;
-            for (let i = 0; i < target.edges.length; i++) {
-              if (target.edges[i]) bwdSum += Math.min(8, cDT[i]);
-            }
 
-            const chamferSim = Math.exp(
-              -(
-                ((cEdgeCnt > 0 ? fwdSum / cEdgeCnt : 8) +
-                  (target.edgeCount > 0 ? bwdSum / target.edgeCount : 8)) *
-                0.5
-              ) / 2.2
-            );
+            const perGlyphScore = computePerGlyphAlignedScore(target, cand.map);
 
             let hogDot = 0;
             for (let b = 0; b < 8; b++) hogDot += target.hog[b] * cHog[b];
@@ -456,20 +652,37 @@ export function analyzeRegionAndMatchFont(
                 Math.abs(cand.inkDensity - target.inkDensity) / Math.max(0.15, target.inkDensity)
               );
 
-            const rawScore =
-              ssim * 0.34 +
-              chamferSim * 0.34 +
-              aspectSim * 0.16 +
-              clamp(hogDot, 0, 1) * 0.08 +
-              densitySim * 0.08;
+            // Category agreement bonus (prevents sans winning over true serif/mono)
+            let catBonus = 0;
+            if (detectedCategory === "mono" && font.category === "mono") catBonus = 0.08;
+            else if (detectedCategory === "serif" && font.category === "serif") catBonus = 0.06;
+            else if (detectedCategory === "sans" && font.category === "sans") catBonus = 0.04;
+
+            const baseVisual =
+              perGlyphScore !== null
+                ? 0.25 * perGlyphScore +
+                  0.22 * bestSsim +
+                  0.22 * bestChamfer +
+                  0.13 * bestZncc +
+                  0.1 * aspectSim +
+                  0.04 * clamp(hogDot, 0, 1) +
+                  0.04 * densitySim
+                : 0.28 * bestSsim +
+                  0.28 * bestChamfer +
+                  0.16 * bestZncc +
+                  0.14 * aspectSim +
+                  0.07 * clamp(hogDot, 0, 1) +
+                  0.07 * densitySim;
+
+            const rawScore = baseVisual + catBonus;
 
             const entry: FontMatchCandidate = {
               family: font.family,
               weight: wgt,
               style: it ? "italic" : "normal",
               score: Math.round(clamp(rawScore * 100, 12, 99)),
-              ssim: Math.round(ssim * 100),
-              chamfer: Math.round(chamferSim * 100),
+              ssim: Math.round(bestSsim * 100),
+              chamfer: Math.round(bestChamfer * 100),
               aspectSim: Math.round(aspectSim * 100),
               hogSim: Math.round(clamp(hogDot, 0, 1) * 100),
               densitySim: Math.round(densitySim * 100),
@@ -511,6 +724,7 @@ export function analyzeRegionAndMatchFont(
     fontWeight: matchResult?.best.weight ?? estWeight,
     italic: matchResult ? matchResult.best.style === "italic" : estItalic,
     grain,
+    detectedCategory,
     matchResult,
   };
 }

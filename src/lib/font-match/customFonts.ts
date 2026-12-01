@@ -32,6 +32,33 @@ export function ensureGoogleFontLoaded(family: string): void {
 }
 
 /**
+ * Ensures candidate Google Fonts are injected AND actually loaded via document.fonts.load
+ * before canvas glyph rendering, with a bounded timeout so offline mode never stalls.
+ */
+export async function preloadFontsForMatching(
+  specs: Array<{ family: string; weight: number; style: "normal" | "italic" }>,
+  timeoutMs = 1500
+): Promise<void> {
+  if (typeof document === "undefined" || !document.fonts?.load) return;
+
+  const uniqueFamilies = Array.from(new Set(specs.map((s) => s.family)));
+  for (const fam of uniqueFamilies) {
+    ensureGoogleFontLoaded(fam);
+  }
+
+  const loadPromises = specs.map((s) =>
+    document.fonts
+      .load(`${s.style === "italic" ? "italic " : ""}${s.weight} 48px "${s.family}"`)
+      .catch(() => [])
+  );
+
+  await Promise.race([
+    Promise.allSettled(loadPromises),
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+/**
  * Dynamically loads any Google Font by family name (e.g. "Syne", "Instrument Serif").
  */
 export async function loadArbitraryGoogleFont(rawFamily: string): Promise<CustomFontEntry | null> {

@@ -44,9 +44,15 @@ test("Kerno studio loads Invoice PDF, switches Lines/Words, edits text, switches
   await expect(textarea).toBeVisible();
   await textarea.fill("SWISS");
 
-  // Switch to Editorial Poster sample
+  // Switch to Editorial Poster sample and verify OCR + automatic font match
   await page.getByRole("button", { name: "Editorial Poster" }).click();
   await expect(page.getByText("Swiss_Form_Poster_2026.png")).toBeVisible({ timeout: 15000 });
+  await expect(textTab).not.toHaveText("Text (0)", { timeout: 25000 });
+
+  await textTab.click();
+  const posterBox = page.locator("aside button:visible").filter({ hasText: /SWISS|FORM|Typography/i }).first();
+  await posterBox.click();
+  await expect(page.getByLabel("Glyph overlap diff preview")).toBeVisible({ timeout: 15000 });
 
   // Toggle Original compare (press-and-hold)
   const originalBtn = page.getByRole("button", { name: "Original" });
