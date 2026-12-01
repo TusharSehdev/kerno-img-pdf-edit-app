@@ -31,8 +31,8 @@ export function FloatingDock({ onScan, onFitZoom }: FloatingDockProps) {
   const isScanning = useEditorStore((s) => s.isScanning);
 
   return (
-    <div className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 lg:left-[calc(50%-170px)] z-20 max-w-[calc(100vw-24px)] overflow-x-auto">
-      <div className="pointer-events-auto inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#E4E4E7] bg-[#FFFFFF]/95 backdrop-blur-sm px-2 py-1.5 shadow-[0_8px_24px_rgba(24,24,27,0.08)]">
+    <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] overflow-x-auto no-scrollbar">
+      <div className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap rounded-full border border-[#E4E4E7] bg-[#FFFFFF]/95 backdrop-blur-sm px-1.5 sm:px-2 py-1 sm:py-1.5 shadow-[0_8px_24px_rgba(24,24,27,0.08)]">
         {/* Tools */}
         <DockToolButton
           active={tool === "select"}

@@ -7,6 +7,7 @@ import {
   AlignRight,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Italic,
   Pipette,
   RotateCcw,
@@ -50,6 +51,7 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
   const [effectsOpen, setEffectsOpen] = useState(false);
   const [matchingFont, setMatchingFont] = useState(false);
   const [matchingSize, setMatchingSize] = useState(false);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const [detectedCategory, setDetectedCategory] = useState<"serif" | "sans" | "mono" | null>(null);
   const [matchDiff, setMatchDiff] = useState<FontMatchResult | null>(null);
 
@@ -140,6 +142,7 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
       setDetectedCategory(null);
       return;
     }
+    setMobileExpanded(true);
     if (selected.source !== "pdf-native" && selected.matchScore === undefined) {
       void runAnalysisForBox(selected, false);
     } else {
@@ -245,39 +248,66 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
   ].filter((v, i, arr) => arr.indexOf(v) === i);
 
   return (
-    <aside className="w-full lg:w-[340px] shrink-0 bg-[#FFFFFF] border-t lg:border-t-0 lg:border-l border-[#E4E4E7] flex flex-col h-[340px] lg:h-full overflow-hidden z-10">
-      {/* 3 Clean Underline Tabs */}
-      <div className="flex border-b border-[#E4E4E7] px-3 shrink-0">
-        {(
-          [
-            { id: "text", label: `Text (${boxes.length})` },
-            { id: "inspector", label: "Inspector" },
-            { id: "edits", label: `Edits (${editedBoxes.length})` },
-          ] as Array<{ id: InspectorTab; label: string }>
-        ).map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`relative px-3 py-2.5 text-[12px] font-medium transition-colors ${
-                active
-                  ? "text-[#18181B]"
-                  : "text-[#71717A] hover:text-[#18181B]"
-              }`}
-            >
-              {tab.label}
-              {active && (
-                <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-[#18181B] rounded-full" />
-              )}
-            </button>
-          );
-        })}
+    <aside
+      className={`w-full lg:w-[340px] shrink-0 bg-[#FFFFFF] border-t lg:border-t-0 lg:border-l border-[#E4E4E7] flex flex-col overflow-hidden z-10 transition-[height] duration-200 ${
+        mobileExpanded ? "h-[50dvh] max-h-[420px] lg:max-h-none lg:h-full" : "h-auto lg:h-full"
+      }`}
+    >
+      {/* 3 Clean Underline Tabs + Mobile Sheet Toggle */}
+      <div className="flex items-center justify-between border-b border-[#E4E4E7] px-3 shrink-0">
+        <div className="flex items-center">
+          {(
+            [
+              { id: "text", label: `Text (${boxes.length})` },
+              { id: "inspector", label: "Inspector" },
+              { id: "edits", label: `Edits (${editedBoxes.length})` },
+            ] as Array<{ id: InspectorTab; label: string }>
+          ).map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setMobileExpanded(true);
+                }}
+                className={`relative px-3 py-2.5 text-[12px] font-medium transition-colors ${
+                  active
+                    ? "text-[#18181B]"
+                    : "text-[#71717A] hover:text-[#18181B]"
+                }`}
+              >
+                {tab.label}
+                {active && (
+                  <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-[#18181B] rounded-full" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setMobileExpanded((v) => !v)}
+          aria-label={mobileExpanded ? "Collapse panel" : "Expand panel"}
+          aria-expanded={mobileExpanded}
+          className="lg:hidden p-1.5 rounded-md text-[#71717A] hover:text-[#18181B] hover:bg-[#F4F4F5]"
+        >
+          {mobileExpanded ? (
+            <ChevronDown className="w-4 h-4" />
+          ) : (
+            <ChevronUp className="w-4 h-4" />
+          )}
+        </button>
       </div>
 
       {/* Tab Body */}
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+      <div
+        className={`flex-1 overflow-y-auto p-3.5 space-y-4 ${
+          mobileExpanded ? "block" : "hidden lg:block"
+        }`}
+      >
         {/* Mobile Sample Switcher */}
         <div className="flex lg:hidden items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#F8F8F7] p-0.5">
           {(
@@ -468,7 +498,7 @@ export function InspectorSidebar({ getCanvas, onSelectSample }: InspectorSidebar
                     rows={2}
                     value={selected.text}
                     onChange={(e) => updateBoxText(selected.id, e.target.value)}
-                    className="w-full rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 py-2 text-[13px] text-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#2563EB] resize-y"
+                    className="w-full rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 py-2 text-[16px] sm:text-[13px] text-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#2563EB] resize-y"
                   />
                   {selected.pdfFontRaw && (
                     <p className="font-mono-tabular text-[10px] text-[#71717A] truncate">

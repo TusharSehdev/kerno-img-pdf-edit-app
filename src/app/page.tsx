@@ -256,7 +256,7 @@ export default function KernoStudioPage() {
   }, [deleteBox, handleFitZoom, redo, setTool, setZoom, undo]);
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#ECECE9]">
+    <div className="h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#ECECE9]">
       <HeaderBar
         onSelectSample={handleSelectSample}
         onOpenFile={handleOpenFile}
@@ -272,12 +272,13 @@ export default function KernoStudioPage() {
             sourceCanvasRef.current = c;
           }}
           onDropFile={handleOpenFile}
-        />
+        >
+          <FloatingDock onScan={handleScanCurrentPage} onFitZoom={handleFitZoom} />
+        </CanvasStage>
         <InspectorSidebar
           getCanvas={() => sourceCanvasRef.current ?? canvasRef.current}
           onSelectSample={handleSelectSample}
         />
-        <FloatingDock onScan={handleScanCurrentPage} onFitZoom={handleFitZoom} />
       </main>
 
       <ExportModal

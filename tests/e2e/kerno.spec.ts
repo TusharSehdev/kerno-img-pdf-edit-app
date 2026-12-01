@@ -83,3 +83,35 @@ test("Kerno studio loads Invoice PDF, switches Lines/Words, edits text, switches
   expect(consoleErrors).toEqual([]);
   expect(outboundUploads).toEqual([]);
 });
+
+test("Kerno mobile viewport (390x844) renders with zero horizontal overflow and collapsible Inspector sheet", async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => consoleErrors.push(err.message));
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+
+  const textTab = page.getByRole("button", { name: /^Text \(\d+\)$/ });
+  await expect(textTab).not.toHaveText("Text (0)", { timeout: 20000 });
+
+  // Zero horizontal overflow
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth
+  );
+  expect(overflow).toBe(false);
+
+  // Mobile sheet starts collapsed, expands when tab clicked, and collapses again
+  const expandBtn = page.getByRole("button", { name: "Expand panel" });
+  await expect(expandBtn).toBeVisible();
+  await textTab.click();
+  await expect(page.getByRole("button", { name: "Collapse panel" })).toBeVisible();
+  await page.getByRole("button", { name: "Collapse panel" }).click();
+  await expect(expandBtn).toBeVisible();
+
+  expect(consoleErrors).toEqual([]);
+});

@@ -11,6 +11,7 @@ interface CanvasStageProps {
   onCanvasReady: (canvas: HTMLCanvasElement | null) => void;
   onSourceCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
   onDropFile?: (file: File) => void;
+  children?: React.ReactNode;
 }
 
 type DragAction =
@@ -26,11 +27,18 @@ type DragAction =
     }
   | { kind: "marquee"; startX: number; startY: number; curX: number; curY: number };
 
-export function CanvasStage({ onCanvasReady, onSourceCanvasReady, onDropFile }: CanvasStageProps) {
+export function CanvasStage({
+  onCanvasReady,
+  onSourceCanvasReady,
+  onDropFile,
+  children,
+}: CanvasStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseImageRef = useRef<HTMLImageElement | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
 
   const pages = useEditorStore((s) => s.pages);
   const currentPageIndex = useEditorStore((s) => s.currentPageIndex);
@@ -46,6 +54,7 @@ export function CanvasStage({ onCanvasReady, onSourceCanvasReady, onDropFile }: 
   const scanStatus = useEditorStore((s) => s.scanStatus);
 
   const setPan = useEditorStore((s) => s.setPan);
+  const setZoom = useEditorStore((s) => s.setZoom);
   const setSelectedId = useEditorStore((s) => s.setSelectedId);
   const updateBoxGeometry = useEditorStore((s) => s.updateBoxGeometry);
   const updateBoxFont = useEditorStore((s) => s.updateBoxFont);
@@ -153,6 +162,17 @@ export function CanvasStage({ onCanvasReady, onSourceCanvasReady, onDropFile }: 
   };
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Two-finger pinch-to-zoom initialization
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchStartRef.current = { dist: Math.max(10, dist), zoom };
+      setDrag(null);
+      return;
+    }
+
     if (spacePressed || e.button === 1) {
       setDrag({
         kind: "pan",
@@ -193,13 +213,34 @@ export function CanvasStage({ onCanvasReady, onSourceCanvasReady, onDropFile }: 
       return;
     }
 
-    // Clicked empty background
+    // Clicked empty background: deselect, and on touch allow single-finger pan
     if (e.target === stageRef.current || e.target === canvasRef.current) {
       setSelectedId(null);
+      if (e.pointerType === "touch") {
+        setDrag({
+          kind: "pan",
+          startX: e.clientX,
+          startY: e.clientY,
+          origPanX: panX,
+          origPanY: panY,
+        });
+      }
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (activePointersRef.current.size === 2 && pinchStartRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const scaleFactor = dist / pinchStartRef.current.dist;
+      setZoom(pinchStartRef.current.zoom * scaleFactor);
+      return;
+    }
+
     if (!drag) return;
     if (drag.kind === "pan") {
       setPan(drag.origPanX + (e.clientX - drag.startX), drag.origPanY + (e.clientY - drag.startY));
@@ -247,7 +288,11 @@ export function CanvasStage({ onCanvasReady, onSourceCanvasReady, onDropFile }: 
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
     if (drag?.kind === "marquee") {
       const x = Math.min(drag.startX, drag.curX);
       const y = Math.min(drag.startY, drag.curY);
@@ -276,7 +321,8 @@ export function CanvasStage({ onCanvasReady, onSourceCanvasReady, onDropFile }: 
       onPointerDown={handleStagePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      className={`kerno-canvas-mat relative flex-1 h-full overflow-hidden flex items-center justify-center select-none ${
+      onPointerCancel={handlePointerUp}
+      className={`kerno-canvas-mat touch-none relative flex-1 min-h-0 h-full overflow-hidden flex items-center justify-center select-none ${
         spacePressed
           ? "cursor-grab active:cursor-grabbing"
           : tool === "eyedropper"
@@ -384,14 +430,14 @@ export function CanvasStage({ onCanvasReady, onSourceCanvasReady, onDropFile }: 
                             origBox: { ...item.box },
                           });
                         }}
-                        className={`absolute w-2.5 h-2.5 rounded-[2px] bg-[#FFFFFF] border-[1.5px] border-[#2563EB] ${
+                        className={`absolute w-4 h-4 lg:w-2.5 lg:h-2.5 rounded-[2px] bg-[#FFFFFF] border-[1.5px] border-[#2563EB] ${
                           corner === "nw"
-                            ? "-top-1.5 -left-1.5 cursor-nwse-resize"
+                            ? "-top-2 -left-2 lg:-top-1.5 lg:-left-1.5 cursor-nwse-resize"
                             : corner === "ne"
-                            ? "-top-1.5 -right-1.5 cursor-nesw-resize"
+                            ? "-top-2 -right-2 lg:-top-1.5 lg:-right-1.5 cursor-nesw-resize"
                             : corner === "sw"
-                            ? "-bottom-1.5 -left-1.5 cursor-nesw-resize"
-                            : "-bottom-1.5 -right-1.5 cursor-nwse-resize"
+                            ? "-bottom-2 -left-2 lg:-bottom-1.5 lg:-left-1.5 cursor-nesw-resize"
+                            : "-bottom-2 -right-2 lg:-bottom-1.5 lg:-right-1.5 cursor-nwse-resize"
                         }`}
                       />
                     ))}
@@ -428,6 +474,8 @@ export function CanvasStage({ onCanvasReady, onSourceCanvasReady, onDropFile }: 
           <span>{hoveredBox.font.family}</span>
         </div>
       )}
+
+      {children}
     </div>
   );
 }
