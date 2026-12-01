@@ -59,14 +59,14 @@ export function FloatingDock({ onScan, onFitZoom }: FloatingDockProps) {
           shortcut="I"
         />
 
-        <span className="mx-1 h-4 w-px bg-[#E4E4E7]" />
+        <span className="mx-0.5 sm:mx-1 h-4 w-px bg-[#E4E4E7]" />
 
         {/* Scan */}
         <button
           type="button"
           onClick={onScan}
           disabled={isScanning}
-          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#18181B] hover:bg-[#F4F4F5] disabled:opacity-50 transition-colors"
+          className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full px-2 sm:px-2.5 py-1 text-[11px] sm:text-[12px] font-medium text-[#18181B] hover:bg-[#F4F4F5] disabled:opacity-50 transition-colors"
         >
           <ScanText className={`w-3.5 h-3.5 ${isScanning ? "animate-pulse text-[#2563EB]" : "text-[#71717A]"}`} />
           <span>{isScanning ? "Scanning…" : "Scan"}</span>
@@ -110,7 +110,7 @@ export function FloatingDock({ onScan, onFitZoom }: FloatingDockProps) {
           onClick={() => setShowBoxes(!showBoxes)}
           aria-pressed={showBoxes}
           title="Toggle detected text bounding boxes"
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-2 sm:px-2.5 py-1 text-[12px] font-medium transition-colors ${
             showBoxes
               ? "bg-[#2563EB]/10 text-[#2563EB]"
               : "text-[#71717A] hover:text-[#18181B] hover:bg-[#F4F4F5]"
@@ -120,10 +120,10 @@ export function FloatingDock({ onScan, onFitZoom }: FloatingDockProps) {
           <span className="hidden sm:inline">Boxes</span>
         </button>
 
-        <span className="mx-1 h-4 w-px bg-[#E4E4E7]" />
+        <span className="hidden md:inline-block mx-1 h-4 w-px bg-[#E4E4E7]" />
 
-        {/* Zoom Controls */}
-        <div className="inline-flex items-center gap-0.5">
+        {/* Zoom Controls (desktop/tablet only; mobile uses two-finger pinch zoom) */}
+        <div className="hidden md:inline-flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => setZoom(zoom - 0.12)}
@@ -175,7 +175,7 @@ function DockToolButton({
       onClick={onClick}
       title={title}
       aria-pressed={active}
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ${
+      className={`inline-flex items-center gap-1 rounded-full px-2 sm:px-2.5 py-1 text-[12px] font-medium transition-colors ${
         active
           ? "bg-[#18181B] text-[#FFFFFF]"
           : "text-[#71717A] hover:text-[#18181B] hover:bg-[#F4F4F5]"

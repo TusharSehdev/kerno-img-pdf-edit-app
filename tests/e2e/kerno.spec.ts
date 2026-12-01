@@ -99,11 +99,17 @@ test("Kerno mobile viewport (390x844) renders with zero horizontal overflow and 
   const textTab = page.getByRole("button", { name: /^Text \(\d+\)$/ });
   await expect(textTab).not.toHaveText("Text (0)", { timeout: 20000 });
 
-  // Zero horizontal overflow
+  // Zero horizontal overflow & dock fits within 390px mobile viewport without +- zoom controls
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth
   );
   expect(overflow).toBe(false);
+  await expect(page.getByRole("button", { name: "Zoom in" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Zoom out" })).toBeHidden();
+  const dockBox = await page.getByRole("group", { name: "Text granularity" }).boundingBox();
+  expect(dockBox).not.toBeNull();
+  expect(dockBox!.x).toBeGreaterThanOrEqual(0);
+  expect(dockBox!.x + dockBox!.width).toBeLessThanOrEqual(390);
 
   // Mobile sheet starts collapsed, expands when tab clicked, and collapses again
   const expandBtn = page.getByRole("button", { name: "Expand panel" });
