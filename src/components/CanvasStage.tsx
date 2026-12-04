@@ -5,6 +5,7 @@ import { FileUp, Image as ImageIcon, FileText } from "lucide-react";
 import { useEditorStore } from "@/store/useEditorStore";
 import { inpaintRegion } from "@/lib/inpaint/inpaintEngine";
 import { ensureGoogleFontLoaded } from "@/lib/font-match/customFonts";
+import { renderMaskOnCanvas } from "@/lib/masking/maskEngine";
 import { sanitizeFontName, sanitizeHexColor } from "@/lib/security/sanitize";
 import type { BoundingBox, TextBoxItem } from "@/types/editor";
 
@@ -17,16 +18,25 @@ interface CanvasStageProps {
 
 type DragAction =
   | { kind: "pan"; startX: number; startY: number; origPanX: number; origPanY: number }
-  | { kind: "move"; boxId: string; startX: number; startY: number; origBox: BoundingBox }
+  | {
+      kind: "move";
+      targetType: "box" | "mask";
+      targetId: string;
+      startX: number;
+      startY: number;
+      origBox: BoundingBox;
+    }
   | {
       kind: "resize";
-      boxId: string;
+      targetType: "box" | "mask";
+      targetId: string;
       corner: "nw" | "ne" | "sw" | "se";
       startX: number;
       startY: number;
       origBox: BoundingBox;
     }
-  | { kind: "marquee"; startX: number; startY: number; curX: number; curY: number };
+  | { kind: "marquee"; startX: number; startY: number; curX: number; curY: number }
+  | { kind: "mask-marquee"; startX: number; startY: number; curX: number; curY: number };
 
 export function CanvasStage({
   onCanvasReady,
@@ -46,6 +56,7 @@ export function CanvasStage({
   const pages = useEditorStore((s) => s.pages);
   const currentPageIndex = useEditorStore((s) => s.currentPageIndex);
   const boxesByPage = useEditorStore((s) => s.boxesByPage);
+  const masksByPage = useEditorStore((s) => s.masksByPage);
   const tool = useEditorStore((s) => s.tool);
   const zoom = useEditorStore((s) => s.zoom);
   const panX = useEditorStore((s) => s.panX);
@@ -53,16 +64,24 @@ export function CanvasStage({
   const showBoxes = useEditorStore((s) => s.showBoxes);
   const isComparingOriginal = useEditorStore((s) => s.isComparingOriginal);
   const selectedId = useEditorStore((s) => s.selectedId);
+  const selectedMaskId = useEditorStore((s) => s.selectedMaskId);
   const isScanning = useEditorStore((s) => s.isScanning);
   const scanStatus = useEditorStore((s) => s.scanStatus);
+
+  const defaultMaskStyle = useEditorStore((s) => s.defaultMaskStyle);
+  const defaultMaskColor = useEditorStore((s) => s.defaultMaskColor);
+  const defaultMaskIntensity = useEditorStore((s) => s.defaultMaskIntensity);
 
   const setPan = useEditorStore((s) => s.setPan);
   const setZoom = useEditorStore((s) => s.setZoom);
   const setSelectedId = useEditorStore((s) => s.setSelectedId);
+  const setSelectedMaskId = useEditorStore((s) => s.setSelectedMaskId);
   const updateBoxGeometry = useEditorStore((s) => s.updateBoxGeometry);
+  const updateMaskGeometry = useEditorStore((s) => s.updateMaskGeometry);
   const updateBoxFont = useEditorStore((s) => s.updateBoxFont);
   const pushHistoryCheckpoint = useEditorStore((s) => s.pushHistoryCheckpoint);
   const addManualBox = useEditorStore((s) => s.addManualBox);
+  const addMaskRegion = useEditorStore((s) => s.addMaskRegion);
   const setTool = useEditorStore((s) => s.setTool);
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -72,6 +91,7 @@ export function CanvasStage({
 
   const currentPage = pages[currentPageIndex];
   const boxes = boxesByPage[currentPageIndex] ?? [];
+  const masks = masksByPage[currentPageIndex] ?? [];
 
   // Load base image whenever page changes
   useEffect(() => {
@@ -124,10 +144,15 @@ export function CanvasStage({
         ensureGoogleFontLoaded(box.font.family);
         renderTextBoxOnCanvas(ctx, box);
       }
+
+      // 3. Render active privacy/redaction masks
+      for (const mask of masks) {
+        renderMaskOnCanvas(ctx, mask);
+      }
     }
 
     onCanvasReady(canvas);
-  }, [boxes, currentPage, isComparingOriginal, onCanvasReady]);
+  }, [boxes, masks, currentPage, isComparingOriginal, onCanvasReady]);
 
   useEffect(() => {
     drawComposite();
@@ -204,6 +229,18 @@ export function CanvasStage({
       return;
     }
 
+    if (tool === "mask" && canvasRef.current) {
+      const pt = toDocCoords(e.clientX, e.clientY);
+      setDrag({
+        kind: "mask-marquee",
+        startX: pt.x,
+        startY: pt.y,
+        curX: pt.x,
+        curY: pt.y,
+      });
+      return;
+    }
+
     if (e.shiftKey && canvasRef.current) {
       const pt = toDocCoords(e.clientX, e.clientY);
       setDrag({
@@ -219,6 +256,7 @@ export function CanvasStage({
     // Clicked empty background: deselect, and on touch allow single-finger pan
     if (e.target === stageRef.current || e.target === canvasRef.current) {
       setSelectedId(null);
+      setSelectedMaskId(null);
       if (e.pointerType === "touch") {
         setDrag({
           kind: "pan",
@@ -254,15 +292,13 @@ export function CanvasStage({
     if (drag.kind === "move") {
       const dx = pt.x - drag.startX;
       const dy = pt.y - drag.startY;
-      updateBoxGeometry(
-        drag.boxId,
-        {
-          ...drag.origBox,
-          x: drag.origBox.x + dx,
-          y: drag.origBox.y + dy,
-        },
-        false
-      );
+      const moved = {
+        ...drag.origBox,
+        x: drag.origBox.x + dx,
+        y: drag.origBox.y + dy,
+      };
+      if (drag.targetType === "mask") updateMaskGeometry(drag.targetId, moved, false);
+      else updateBoxGeometry(drag.targetId, moved, false);
       return;
     }
 
@@ -282,11 +318,12 @@ export function CanvasStage({
         b.y = drag.origBox.y + (drag.origBox.h - nh);
         b.h = nh;
       }
-      updateBoxGeometry(drag.boxId, b, false);
+      if (drag.targetType === "mask") updateMaskGeometry(drag.targetId, b, false);
+      else updateBoxGeometry(drag.targetId, b, false);
       return;
     }
 
-    if (drag.kind === "marquee") {
+    if (drag.kind === "marquee" || drag.kind === "mask-marquee") {
       setDrag({ ...drag, curX: pt.x, curY: pt.y });
     }
   };
@@ -303,6 +340,27 @@ export function CanvasStage({
       const h = Math.abs(drag.curY - drag.startY);
       if (w >= 20 && h >= 12) {
         addManualBox({ x, y, w, h });
+      }
+    } else if (drag?.kind === "mask-marquee") {
+      const x = Math.min(drag.startX, drag.curX);
+      const y = Math.min(drag.startY, drag.curY);
+      const w = Math.abs(drag.curX - drag.startX);
+      const h = Math.abs(drag.curY - drag.startY);
+      if (w >= 14 && h >= 10) {
+        addMaskRegion({
+          box: { x, y, w, h },
+          style: defaultMaskStyle,
+          intensity: defaultMaskIntensity,
+          color: defaultMaskColor,
+          radius: 2,
+          label: "",
+          replacementText: "••••••••",
+          fontFamily: "Inter",
+          fontSizePx: Math.max(10, Math.round(h * 0.75)),
+          fontWeight: 600,
+          textColor: "#18181B",
+          category: "manual",
+        });
       }
     }
     setDrag(null);
@@ -333,7 +391,7 @@ export function CanvasStage({
       className={`kerno-canvas-mat touch-none relative flex-1 min-h-0 h-full overflow-hidden flex items-center justify-center select-none ${
         spacePressed
           ? "cursor-grab active:cursor-grabbing"
-          : tool === "eyedropper"
+          : tool === "eyedropper" || tool === "mask"
           ? "cursor-crosshair"
           : "cursor-default"
       }`}
@@ -382,13 +440,32 @@ export function CanvasStage({
                   onPointerDown={(e) => {
                     if (tool === "eyedropper" || spacePressed) return;
                     e.stopPropagation();
+                    if (tool === "mask") {
+                      addMaskRegion({
+                        box: { ...item.box },
+                        style: defaultMaskStyle,
+                        intensity: defaultMaskIntensity,
+                        color: defaultMaskColor,
+                        radius: 2,
+                        label: "",
+                        replacementText: "••••••••",
+                        fontFamily: item.font.family,
+                        fontSizePx: item.font.sizePx,
+                        fontWeight: item.font.weight,
+                        textColor: item.font.color,
+                        category: "manual",
+                        sourceBoxId: item.id,
+                      });
+                      return;
+                    }
                     setSelectedId(item.id);
                     if (tool === "move" || isSelected) {
                       const pt = toDocCoords(e.clientX, e.clientY);
                       pushHistoryCheckpoint();
                       setDrag({
                         kind: "move",
-                        boxId: item.id,
+                        targetType: "box",
+                        targetId: item.id,
                         startX: pt.x,
                         startY: pt.y,
                         origBox: { ...item.box },
@@ -431,7 +508,8 @@ export function CanvasStage({
                           pushHistoryCheckpoint();
                           setDrag({
                             kind: "resize",
-                            boxId: item.id,
+                            targetType: "box",
+                            targetId: item.id,
                             corner,
                             startX: pt.x,
                             startY: pt.y,
@@ -453,8 +531,75 @@ export function CanvasStage({
               );
             })}
 
-          {/* Shift+Drag manual marquee box */}
-          {drag?.kind === "marquee" && (
+          {/* Interactive mask overlays */}
+          {!isComparingOriginal &&
+            masks.map((mask) => {
+              const isSel = mask.id === selectedMaskId;
+              return (
+                <div
+                  key={mask.id}
+                  onPointerDown={(e) => {
+                    if (tool === "eyedropper" || spacePressed) return;
+                    e.stopPropagation();
+                    setSelectedMaskId(mask.id);
+                    const pt = toDocCoords(e.clientX, e.clientY);
+                    pushHistoryCheckpoint();
+                    setDrag({
+                      kind: "move",
+                      targetType: "mask",
+                      targetId: mask.id,
+                      startX: pt.x,
+                      startY: pt.y,
+                      origBox: { ...mask.box },
+                    });
+                  }}
+                  style={{
+                    left: mask.box.x,
+                    top: mask.box.y,
+                    width: mask.box.w,
+                    height: mask.box.h,
+                  }}
+                  className={`absolute cursor-move transition-colors ${
+                    isSel
+                      ? "ring-2 ring-[#2563EB]"
+                      : "ring-1 ring-[#18181B]/30 hover:ring-[#2563EB]/80"
+                  }`}
+                >
+                  {isSel &&
+                    (["nw", "ne", "sw", "se"] as const).map((corner) => (
+                      <div
+                        key={corner}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const pt = toDocCoords(e.clientX, e.clientY);
+                          pushHistoryCheckpoint();
+                          setDrag({
+                            kind: "resize",
+                            targetType: "mask",
+                            targetId: mask.id,
+                            corner,
+                            startX: pt.x,
+                            startY: pt.y,
+                            origBox: { ...mask.box },
+                          });
+                        }}
+                        className={`absolute w-4 h-4 lg:w-2.5 lg:h-2.5 rounded-[2px] bg-[#FFFFFF] border-[1.5px] border-[#2563EB] ${
+                          corner === "nw"
+                            ? "-top-2 -left-2 lg:-top-1.5 lg:-left-1.5 cursor-nwse-resize"
+                            : corner === "ne"
+                            ? "-top-2 -right-2 lg:-top-1.5 lg:-right-1.5 cursor-nesw-resize"
+                            : corner === "sw"
+                            ? "-bottom-2 -left-2 lg:-bottom-1.5 lg:-left-1.5 cursor-nesw-resize"
+                            : "-bottom-2 -right-2 lg:-bottom-1.5 lg:-right-1.5 cursor-nwse-resize"
+                        }`}
+                      />
+                    ))}
+                </div>
+              );
+            })}
+
+          {/* Shift+Drag manual marquee box or Mask marquee */}
+          {(drag?.kind === "marquee" || drag?.kind === "mask-marquee") && (
             <div
               style={{
                 left: Math.min(drag.startX, drag.curX),
@@ -462,7 +607,11 @@ export function CanvasStage({
                 width: Math.abs(drag.curX - drag.startX),
                 height: Math.abs(drag.curY - drag.startY),
               }}
-              className="pointer-events-none absolute border border-dashed border-[#2563EB] bg-[#2563EB]/10"
+              className={`pointer-events-none absolute border border-dashed ${
+                drag.kind === "mask-marquee"
+                  ? "border-[#18181B] bg-[#18181B]/20"
+                  : "border-[#2563EB] bg-[#2563EB]/10"
+              }`}
             />
           )}
         </div>

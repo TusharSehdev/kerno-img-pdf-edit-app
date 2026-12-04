@@ -7,7 +7,8 @@ async function makeTestPdfBuffer(): Promise<Buffer> {
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
   page.drawRectangle({ x: 0, y: 0, width: 420, height: 320, color: rgb(1, 1, 1) });
   page.drawText("KERNO STUDIO", { x: 40, y: 240, size: 22, font, color: rgb(0.1, 0.1, 0.12) });
-  page.drawText("Precision Type Test", { x: 40, y: 190, size: 14, font, color: rgb(0.2, 0.2, 0.25) });
+  page.drawText("IP 192.168.10.42", { x: 40, y: 190, size: 14, font, color: rgb(0.2, 0.2, 0.25) });
+  page.drawText("sec@acme.io", { x: 40, y: 150, size: 14, font, color: rgb(0.2, 0.2, 0.25) });
   const bytes = await doc.save();
   return Buffer.from(bytes);
 }
@@ -76,8 +77,18 @@ test("Desktop: Welcome animation -> Welcome page -> Start Editing -> Empty Dropz
   await originalBtn.dispatchEvent("pointerup");
   await expect(page.getByText("Original Preview")).toBeHidden();
 
-  // PNG & PDF Export
+  // Mask Tab: auto-detect IP & Email, mask all, switch mask styles
+  await page.getByRole("button", { name: /^Mask \(\d+\)$/ }).click();
+  await expect(page.getByText(/Critical Data \(2\)/)).toBeVisible();
+  await page.getByRole("button", { name: /Mask All \(2\)/ }).click();
+  await expect(page.getByRole("button", { name: /^Mask \(2\)$/ })).toBeVisible();
+  await page.getByRole("button", { name: "Blur", exact: true }).click();
+  await page.getByRole("button", { name: "Pixelate", exact: true }).click();
+  await page.getByRole("button", { name: "Pseudonym", exact: true }).click();
+
+  // PNG & safe redacted PDF Export
   await page.getByRole("button", { name: "Export" }).click();
+  await expect(page.getByText(/Irreversible Redaction/)).toBeVisible();
   const pngPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: /PNG \(Lossless\)/ }).click();
   expect((await pngPromise).suggestedFilename()).toContain("-kerno.png");

@@ -25,6 +25,7 @@ import {
   loadCustomFontFile,
 } from "@/lib/font-match/customFonts";
 import { GlyphDiffPreview } from "@/components/GlyphDiffPreview";
+import { MaskPanel } from "@/components/MaskPanel";
 import {
   analyzeRegionAndMatchFont,
   buildFontDiffPreviewPatches,
@@ -60,8 +61,10 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
   const setActiveTab = useEditorStore((s) => s.setActiveTab);
   const setTool = useEditorStore((s) => s.setTool);
   const boxesByPage = useEditorStore((s) => s.boxesByPage);
+  const masksByPage = useEditorStore((s) => s.masksByPage);
   const currentPageIndex = useEditorStore((s) => s.currentPageIndex);
   const selectedId = useEditorStore((s) => s.selectedId);
+  const selectedMaskId = useEditorStore((s) => s.selectedMaskId);
   const setSelectedId = useEditorStore((s) => s.setSelectedId);
   const customFonts = useEditorStore((s) => s.customFonts);
   const addCustomFont = useEditorStore((s) => s.addCustomFont);
@@ -76,6 +79,7 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
   const restoreBox = useEditorStore((s) => s.restoreBox);
 
   const boxes = boxesByPage[currentPageIndex] ?? [];
+  const masks = masksByPage[currentPageIndex] ?? [];
   const selected = boxes.find((b) => b.id === selectedId) ?? null;
   const editedBoxes = boxes.filter((b) => b.isEdited || b.isDeleted);
 
@@ -134,6 +138,13 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
     },
     [applyAnalyzedStyle, customFonts, getCanvas, setBoxMatchMeta, updateBoxFont]
   );
+
+  // Expand mobile sheet when a mask is selected
+  useEffect(() => {
+    if (selectedMaskId) {
+      setMobileExpanded(true);
+    }
+  }, [selectedMaskId]);
 
   // Auto-analyze raster OCR / CV boxes immediately on selection
   useEffect(() => {
@@ -260,6 +271,7 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
             [
               { id: "text", label: `Text (${boxes.length})` },
               { id: "inspector", label: "Inspector" },
+              { id: "mask", label: `Mask (${masks.length})` },
               { id: "edits", label: `Edits (${editedBoxes.length})` },
             ] as Array<{ id: InspectorTab; label: string }>
           ).map((tab) => {
@@ -272,7 +284,7 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
                   setActiveTab(tab.id);
                   setMobileExpanded(true);
                 }}
-                className={`relative px-3 py-2.5 text-[12px] font-medium transition-colors ${
+                className={`relative px-2 sm:px-3 py-2.5 text-[11px] sm:text-[12px] font-medium transition-colors whitespace-nowrap ${
                   active
                     ? "text-[#18181B]"
                     : "text-[#71717A] hover:text-[#18181B]"
@@ -280,7 +292,7 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
               >
                 {tab.label}
                 {active && (
-                  <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-[#18181B] rounded-full" />
+                  <span className="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-[#18181B] rounded-full" />
                 )}
               </button>
             );
@@ -382,6 +394,8 @@ export function InspectorSidebar({ getCanvas }: InspectorSidebarProps) {
             )}
           </div>
         )}
+
+        {activeTab === "mask" && <MaskPanel />}
 
         {activeTab === "edits" && (
           <div className="space-y-2">

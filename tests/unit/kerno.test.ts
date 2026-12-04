@@ -12,6 +12,11 @@ import {
 import { boxIoU } from "@/lib/ocr/tesseractEngine";
 import { sanitizeFontName, sanitizeHexColor } from "@/lib/security/sanitize";
 import { calibrateFontSizeFromDimensions } from "@/lib/font-match/regionAnalyzer";
+import {
+  detectSensitiveDataInBoxes,
+  formatMaskedValue,
+} from "@/lib/masking/sensitiveDetector";
+import type { TextBoxItem } from "@/types/editor";
 
 describe("mapPdfFontToWebFont", () => {
   it("strips 6-char subset prefixes and maps metric-compatible office fonts", () => {
@@ -191,5 +196,63 @@ describe("calibrateFontSizeFromDimensions", () => {
     expect(calibrateFontSizeFromDimensions(36, 120, 64, 48, 160)).toBe(48);
     // Rounds cleanly to nearest 0.5px
     expect(calibrateFontSizeFromDimensions(25, 80, 64, 48, 150)).toBe(33.5);
+  });
+});
+
+describe("sensitive data detector and mask formatters", () => {
+  const makeBox = (id: string, text: string): TextBoxItem => ({
+    id,
+    pageIndex: 0,
+    source: "pdf-native",
+    originalText: text,
+    text,
+    originalBox: { x: 100, y: 100, w: 300, h: 20 },
+    box: { x: 100, y: 100, w: 300, h: 20 },
+    font: {
+      family: "Arimo",
+      weight: 400,
+      style: "normal",
+      sizePx: 16,
+      letterSpacingPx: 0,
+      lineHeight: 1.2,
+      color: "#18181B",
+      align: "left",
+    },
+    eraseMode: "solid",
+    effects: {
+      opacity: 1,
+      softness: 0,
+      grain: 0,
+      shadow: false,
+      outline: false,
+      outlineColor: "#FFFFFF",
+    },
+    isEdited: false,
+    isDeleted: false,
+  });
+
+  it("detects IPv4, email, SSN, and API keys with proportional sub-boxes", () => {
+    const boxes = [
+      makeBox("b1", "Host: 192.168.10.42 (prod)"),
+      makeBox("b2", "Contact alice@kerno.dev or 123-45-6789"),
+      makeBox("b3", "Token sk_live_AbCdEf12345678"),
+    ];
+    const all = detectSensitiveDataInBoxes(boxes, "all");
+    expect(all.map((m) => m.category)).toEqual(["ip", "email", "ssn", "key"]);
+    expect(all[0].value).toBe("192.168.10.42");
+    // Sub-box starts inside the line box rather than at x=100
+    expect(all[0].box.x).toBeGreaterThan(100);
+    expect(all[0].box.w).toBeLessThan(300);
+
+    const ipOnly = detectSensitiveDataInBoxes(boxes, "ip");
+    expect(ipOnly.length).toBe(1);
+    expect(ipOnly[0].value).toBe("192.168.10.42");
+  });
+
+  it("formats masked and synthetic values cleanly", () => {
+    expect(formatMaskedValue("192.168.10.42", "ip", false)).toBe("192.168.•••.•••");
+    expect(formatMaskedValue("192.168.10.42", "ip", true)).toBe("192.0.2.1");
+    expect(formatMaskedValue("alice@kerno.dev", "email", false)).toBe("a•••@kerno.dev");
+    expect(formatMaskedValue("123-45-6789", "ssn", false)).toBe("•••-••-6789");
   });
 });

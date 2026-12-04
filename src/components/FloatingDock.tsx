@@ -11,6 +11,7 @@ import {
   Pipette,
   Plus,
   ScanText,
+  ShieldAlert,
 } from "lucide-react";
 import { useEditorStore } from "@/store/useEditorStore";
 
@@ -57,6 +58,14 @@ export function FloatingDock({ onScan, onFitZoom }: FloatingDockProps) {
           icon={<Pipette className="w-3.5 h-3.5" />}
           label="Color"
           shortcut="I"
+        />
+        <DockToolButton
+          active={tool === "mask"}
+          onClick={() => setTool("mask")}
+          title="Mask & Redact (M)"
+          icon={<ShieldAlert className="w-3.5 h-3.5" />}
+          label="Mask"
+          shortcut="M"
         />
 
         <span className="mx-0.5 sm:mx-1 h-4 w-px bg-[#E4E4E7]" />

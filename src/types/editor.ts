@@ -1,8 +1,8 @@
 export type DocumentMode = "pdf" | "image";
 export type GranularityMode = "lines" | "words";
-export type ToolMode = "select" | "move" | "eyedropper";
+export type ToolMode = "select" | "move" | "eyedropper" | "mask";
 export type EraseMode = "harmonic" | "gradient" | "patch" | "solid";
-export type InspectorTab = "text" | "inspector" | "edits";
+export type InspectorTab = "text" | "inspector" | "mask" | "edits";
 
 export interface BoundingBox {
   x: number;

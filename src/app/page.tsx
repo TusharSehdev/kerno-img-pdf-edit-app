@@ -28,6 +28,7 @@ export default function KernoStudioPage() {
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
   const deleteBox = useEditorStore((s) => s.deleteBox);
+  const deleteMaskRegion = useEditorStore((s) => s.deleteMaskRegion);
 
   const loadPdfBytes = useCallback(
     async (bytes: Uint8Array, filename: string) => {
@@ -229,18 +230,22 @@ export default function KernoStudioPage() {
       if (lower === "s") setTool("select");
       else if (lower === "v") setTool("move");
       else if (lower === "i") setTool("eyedropper");
+      else if (lower === "m") setTool("mask");
       else if (e.key === "Delete" || e.key === "Backspace") {
-        const sel = useEditorStore.getState().selectedId;
-        if (sel) {
+        const state = useEditorStore.getState();
+        if (state.selectedMaskId) {
           e.preventDefault();
-          deleteBox(sel);
+          deleteMaskRegion(state.selectedMaskId);
+        } else if (state.selectedId) {
+          e.preventDefault();
+          deleteBox(state.selectedId);
         }
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deleteBox, handleFitZoom, redo, setTool, setZoom, showWelcome, undo]);
+  }, [deleteBox, deleteMaskRegion, handleFitZoom, redo, setTool, setZoom, showWelcome, undo]);
 
   if (showWelcome) {
     return (

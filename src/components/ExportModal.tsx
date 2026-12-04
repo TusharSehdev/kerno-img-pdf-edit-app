@@ -17,12 +17,15 @@ export function ExportModal({ open, onClose, getCanvas }: ExportModalProps) {
   const pages = useEditorStore((s) => s.pages);
   const pdfBytes = useEditorStore((s) => s.pdfBytes);
   const boxesByPage = useEditorStore((s) => s.boxesByPage);
+  const masksByPage = useEditorStore((s) => s.masksByPage);
   const currentPageIndex = useEditorStore((s) => s.currentPageIndex);
 
   const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
 
   if (!open) return null;
+
+  const hasAnyMasks = Object.values(masksByPage).some((arr) => arr.length > 0);
 
   const baseName = sanitizeFilename(filename).replace(/\.(pdf|png|jpe?g|webp)$/i, "");
 
@@ -42,7 +45,13 @@ export function ExportModal({ open, onClose, getCanvas }: ExportModalProps) {
     try {
       const canvas = getCanvas();
       const canvasMap = canvas ? { [currentPageIndex]: canvas } : undefined;
-      const outBytes = await exportVectorPdf(pdfBytes, pages, boxesByPage, canvasMap);
+      const outBytes = await exportVectorPdf(
+        pdfBytes,
+        pages,
+        boxesByPage,
+        canvasMap,
+        masksByPage
+      );
       const copy = new Uint8Array(outBytes);
       const blob = new Blob([copy], { type: "application/pdf" });
       triggerBlobDownload(blob, `${baseName}-kerno.pdf`);
@@ -175,8 +184,13 @@ export function ExportModal({ open, onClose, getCanvas }: ExportModalProps) {
           </button>
         </div>
 
-        <div className="border-t border-[#E4E4E7] bg-[#F8F8F7] px-4 py-2.5 text-[11px] text-[#71717A]">
-          100% client-side processing · Zero server uploads or disk persistence.
+        <div className="border-t border-[#E4E4E7] bg-[#F8F8F7] px-4 py-2.5 text-[11px] text-[#71717A] space-y-1">
+          {hasAnyMasks && (
+            <div className="font-medium text-[#18181B]">
+              Irreversible Redaction: Masked PDF pages are flattened so hidden IP/PII cannot be extracted.
+            </div>
+          )}
+          <div>100% client-side processing · Zero server uploads or disk persistence.</div>
         </div>
       </div>
     </div>

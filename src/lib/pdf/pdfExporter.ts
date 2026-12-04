@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { fetchFontBytesForPdf } from "@/lib/font-match/customFonts";
 import { sanitizeHexColor } from "@/lib/security/sanitize";
+import type { MaskRegion } from "@/lib/masking/sensitiveDetector";
 import type { PdfPageRender, TextBoxItem } from "@/types/editor";
 
 function hexToRgb(hex: string) {
@@ -20,7 +21,8 @@ export async function exportVectorPdf(
   originalPdfBytes: Uint8Array | null,
   pages: PdfPageRender[],
   boxesByPage: Record<number, TextBoxItem[]>,
-  renderedPageCanvases?: Record<number, HTMLCanvasElement>
+  renderedPageCanvases?: Record<number, HTMLCanvasElement>,
+  masksByPage?: Record<number, MaskRegion[]>
 ): Promise<Uint8Array> {
   const doc = originalPdfBytes
     ? await PDFDocument.load(originalPdfBytes)
@@ -87,11 +89,29 @@ export async function exportVectorPdf(
     return doc.save();
   }
 
-  // Native PDF vector modification
+  // Native PDF vector modification (or irreversible flattened rasterization for redacted pages)
   const pdfPages = doc.getPages();
   for (const pageMeta of pages) {
     const pdfPage = pdfPages[pageMeta.pageIndex];
     if (!pdfPage) continue;
+
+    const masks = masksByPage?.[pageMeta.pageIndex] ?? [];
+    const canvas = renderedPageCanvases?.[pageMeta.pageIndex];
+
+    // Security: if this page has active masks, replace its page content with the flattened
+    // masked canvas so underlying IP/PII text streams cannot be extracted from the exported PDF.
+    if (masks.length > 0 && canvas) {
+      const { width: ptW, height: ptH } = pdfPage.getSize();
+      const dataUrl = canvas.toDataURL("image/png");
+      const base64 = dataUrl.split(",")[1];
+      const pngBytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const pngImage = await doc.embedPng(pngBytes);
+
+      const newPage = doc.insertPage(pageMeta.pageIndex, [ptW, ptH]);
+      newPage.drawImage(pngImage, { x: 0, y: 0, width: ptW, height: ptH });
+      doc.removePage(pageMeta.pageIndex + 1);
+      continue;
+    }
 
     const { height: ptHeight } = pdfPage.getSize();
     const scale = pageMeta.renderScale || 1;

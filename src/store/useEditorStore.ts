@@ -4,6 +4,7 @@ import { splitLinesToWords } from "@/lib/pdf/pdfParser";
 import { buildOcrTextBoxes, type OcrRawLine } from "@/lib/ocr/tesseractEngine";
 import { zeroUint8Array, registerCleanupTask } from "@/lib/security/ephemeralCleanup";
 import { sanitizeFilename, sanitizeFontName, sanitizeHexColor } from "@/lib/security/sanitize";
+import type { MaskRegion, MaskStyle } from "@/lib/masking/sensitiveDetector";
 import type {
   BoundingBox,
   CustomFontEntry,
@@ -22,7 +23,9 @@ const MAX_HISTORY = 50;
 
 interface HistorySnapshot {
   boxesByPage: Record<number, TextBoxItem[]>;
+  masksByPage: Record<number, MaskRegion[]>;
   selectedId: string | null;
+  selectedMaskId: string | null;
 }
 
 interface EditorState {
@@ -38,6 +41,13 @@ interface EditorState {
   pdfLineBoxesByPage: Record<number, TextBoxItem[]>;
   ocrRawLinesByPage: Record<number, OcrRawLine[]>;
   boxesByPage: Record<number, TextBoxItem[]>;
+  masksByPage: Record<number, MaskRegion[]>;
+
+  // Masking defaults
+  defaultMaskStyle: MaskStyle;
+  defaultMaskColor: string;
+  defaultMaskIntensity: number;
+  defaultMaskUseSynthetic: boolean;
 
   // Viewport & Tools
   tool: ToolMode;
@@ -51,6 +61,7 @@ interface EditorState {
 
   // Selection & Inspector
   selectedId: string | null;
+  selectedMaskId: string | null;
   activeTab: InspectorTab;
   customFonts: CustomFontEntry[];
 
@@ -77,11 +88,12 @@ interface EditorState {
   setComparingOriginal: (comparing: boolean) => void;
   setScanning: (scanning: boolean, status?: string) => void;
   setSelectedId: (id: string | null) => void;
+  setSelectedMaskId: (id: string | null) => void;
   setActiveTab: (tab: InspectorTab) => void;
   addCustomFont: (font: CustomFontEntry) => void;
   setPageBoxes: (pageIndex: number, boxes: TextBoxItem[], rawLines?: OcrRawLine[] | null) => void;
 
-  // Box Mutations (recorded in Undo/Redo)
+  // Box Mutations
   updateBoxText: (id: string, text: string) => void;
   updateBoxFont: (id: string, patch: Partial<FontStyleSpec>) => void;
   updateBoxEraseMode: (id: string, eraseMode: EraseMode) => void;
@@ -102,8 +114,20 @@ interface EditorState {
   deleteBox: (id: string) => void;
   restoreBox: (id: string) => void;
   addManualBox: (box: BoundingBox) => void;
-  pushHistoryCheckpoint: () => void;
 
+  // Mask Mutations
+  setDefaultMaskStyle: (style: MaskStyle) => void;
+  setDefaultMaskColor: (color: string) => void;
+  setDefaultMaskIntensity: (intensity: number) => void;
+  setDefaultMaskUseSynthetic: (useSynthetic: boolean) => void;
+  addMaskRegion: (mask: Omit<MaskRegion, "id" | "pageIndex">) => string;
+  addMaskRegionsBatch: (masks: Array<Omit<MaskRegion, "id" | "pageIndex">>) => void;
+  updateMaskRegion: (id: string, patch: Partial<MaskRegion>, recordHistory?: boolean) => void;
+  updateMaskGeometry: (id: string, box: BoundingBox, recordHistory?: boolean) => void;
+  deleteMaskRegion: (id: string) => void;
+  clearMasksOnPage: () => void;
+
+  pushHistoryCheckpoint: () => void;
   undo: () => void;
   redo: () => void;
   wipeAllMemory: () => void;
@@ -123,10 +147,23 @@ function cloneBoxesMap(map: Record<number, TextBoxItem[]>): Record<number, TextB
   return out;
 }
 
+function cloneMasksMap(map: Record<number, MaskRegion[]>): Record<number, MaskRegion[]> {
+  const out: Record<number, MaskRegion[]> = {};
+  for (const [k, list] of Object.entries(map)) {
+    out[Number(k)] = list.map((m) => ({
+      ...m,
+      box: { ...m.box },
+    }));
+  }
+  return out;
+}
+
 function pushPast(state: EditorState) {
   state.historyPast.push({
     boxesByPage: cloneBoxesMap(state.boxesByPage),
+    masksByPage: cloneMasksMap(state.masksByPage),
     selectedId: state.selectedId,
+    selectedMaskId: state.selectedMaskId,
   });
   if (state.historyPast.length > MAX_HISTORY) {
     state.historyPast.shift();
@@ -146,6 +183,12 @@ export const useEditorStore = create<EditorState>()(
     pdfLineBoxesByPage: {},
     ocrRawLinesByPage: {},
     boxesByPage: {},
+    masksByPage: {},
+
+    defaultMaskStyle: "solid",
+    defaultMaskColor: "#18181B",
+    defaultMaskIntensity: 10,
+    defaultMaskUseSynthetic: false,
 
     tool: "select",
     zoom: 0.72,
@@ -157,6 +200,7 @@ export const useEditorStore = create<EditorState>()(
     scanStatus: "",
 
     selectedId: null,
+    selectedMaskId: null,
     activeTab: "inspector",
     customFonts: [],
 
@@ -176,7 +220,9 @@ export const useEditorStore = create<EditorState>()(
         state.pdfLineBoxesByPage = payload.pdfLineBoxesByPage ?? {};
         state.ocrRawLinesByPage = payload.ocrRawLinesByPage ?? {};
         state.boxesByPage = payload.boxesByPage;
+        state.masksByPage = {};
         state.selectedId = null;
+        state.selectedMaskId = null;
         state.historyPast = [];
         state.historyFuture = [];
         state.panX = 0;
@@ -188,6 +234,7 @@ export const useEditorStore = create<EditorState>()(
         if (index >= 0 && index < state.pages.length) {
           state.currentPageIndex = index;
           state.selectedId = null;
+          state.selectedMaskId = null;
         }
       }),
 
@@ -197,7 +244,6 @@ export const useEditorStore = create<EditorState>()(
         state.granularity = granularity;
         state.selectedId = null;
 
-        // Re-segment current pages cleanly across PDF Native and OCR modes
         for (const page of state.pages) {
           const pIdx = page.pageIndex;
           const ocrRaw = state.ocrRawLinesByPage[pIdx];
@@ -205,7 +251,9 @@ export const useEditorStore = create<EditorState>()(
 
           if (page.hasNativeText && pdfLines) {
             state.boxesByPage[pIdx] =
-              granularity === "words" ? splitLinesToWords(pdfLines) : cloneBoxesMap({ [pIdx]: pdfLines })[pIdx];
+              granularity === "words"
+                ? splitLinesToWords(pdfLines)
+                : cloneBoxesMap({ [pIdx]: pdfLines })[pIdx];
           } else if (ocrRaw && ocrRaw.length > 0) {
             state.boxesByPage[pIdx] = buildOcrTextBoxes(ocrRaw, pIdx, granularity);
           }
@@ -215,6 +263,9 @@ export const useEditorStore = create<EditorState>()(
     setTool: (tool) =>
       set((state) => {
         state.tool = tool;
+        if (tool === "mask") {
+          state.activeTab = "mask";
+        }
       }),
 
     setZoom: (zoom) =>
@@ -247,6 +298,16 @@ export const useEditorStore = create<EditorState>()(
     setSelectedId: (id) =>
       set((state) => {
         state.selectedId = id;
+        if (id) state.selectedMaskId = null;
+      }),
+
+    setSelectedMaskId: (id) =>
+      set((state) => {
+        state.selectedMaskId = id;
+        if (id) {
+          state.selectedId = null;
+          state.activeTab = "mask";
+        }
       }),
 
     setActiveTab: (tab) =>
@@ -414,6 +475,140 @@ export const useEditorStore = create<EditorState>()(
           isDeleted: false,
         });
         state.selectedId = id;
+        state.selectedMaskId = null;
+      }),
+
+    setDefaultMaskStyle: (style) =>
+      set((state) => {
+        state.defaultMaskStyle = style;
+      }),
+
+    setDefaultMaskColor: (color) =>
+      set((state) => {
+        state.defaultMaskColor = sanitizeHexColor(color, "#18181B");
+      }),
+
+    setDefaultMaskIntensity: (intensity) =>
+      set((state) => {
+        state.defaultMaskIntensity = Math.max(4, Math.min(28, intensity));
+      }),
+
+    setDefaultMaskUseSynthetic: (useSynthetic) =>
+      set((state) => {
+        state.defaultMaskUseSynthetic = useSynthetic;
+      }),
+
+    addMaskRegion: (mask) => {
+      const pIdx = get().currentPageIndex;
+      const id = `mask-p${pIdx}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      set((state) => {
+        pushPast(state);
+        const curIdx = state.currentPageIndex;
+        if (!state.masksByPage[curIdx]) state.masksByPage[curIdx] = [];
+        state.masksByPage[curIdx].push({
+          ...mask,
+          id,
+          pageIndex: curIdx,
+          color: sanitizeHexColor(mask.color, "#18181B"),
+          fontFamily: sanitizeFontName(mask.fontFamily, "Inter"),
+          textColor: sanitizeHexColor(mask.textColor, "#18181B"),
+        });
+        state.selectedMaskId = id;
+        state.selectedId = null;
+      });
+      return id;
+    },
+
+    addMaskRegionsBatch: (masks) =>
+      set((state) => {
+        if (masks.length === 0) return;
+        pushPast(state);
+        const curIdx = state.currentPageIndex;
+        if (!state.masksByPage[curIdx]) state.masksByPage[curIdx] = [];
+        const existing = state.masksByPage[curIdx];
+        let lastId: string | null = null;
+
+        masks.forEach((m, idx) => {
+          // Skip if identical sourceBoxId + value already masked
+          if (
+            m.sourceBoxId &&
+            m.matchedValue &&
+            existing.some(
+              (ex) => ex.sourceBoxId === m.sourceBoxId && ex.matchedValue === m.matchedValue
+            )
+          ) {
+            return;
+          }
+          const id = `mask-p${curIdx}-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
+          existing.push({
+            ...m,
+            id,
+            pageIndex: curIdx,
+            color: sanitizeHexColor(m.color, "#18181B"),
+            fontFamily: sanitizeFontName(m.fontFamily, "Inter"),
+            textColor: sanitizeHexColor(m.textColor, "#18181B"),
+          });
+          lastId = id;
+        });
+
+        if (lastId) {
+          state.selectedMaskId = lastId;
+          state.selectedId = null;
+        }
+      }),
+
+    updateMaskRegion: (id, patch, recordHistory = true) =>
+      set((state) => {
+        const list = state.masksByPage[state.currentPageIndex];
+        const target = list?.find((m) => m.id === id);
+        if (!target) return;
+        if (recordHistory) pushPast(state);
+        if (patch.color !== undefined) {
+          patch.color = sanitizeHexColor(patch.color, target.color);
+        }
+        if (patch.textColor !== undefined) {
+          patch.textColor = sanitizeHexColor(patch.textColor, target.textColor);
+        }
+        if (patch.fontFamily !== undefined) {
+          patch.fontFamily = sanitizeFontName(patch.fontFamily, target.fontFamily);
+        }
+        Object.assign(target, patch);
+      }),
+
+    updateMaskGeometry: (id, box, recordHistory = false) =>
+      set((state) => {
+        const list = state.masksByPage[state.currentPageIndex];
+        const target = list?.find((m) => m.id === id);
+        if (!target) return;
+        if (recordHistory) pushPast(state);
+        target.box = {
+          x: Math.round(box.x),
+          y: Math.round(box.y),
+          w: Math.max(8, Math.round(box.w)),
+          h: Math.max(8, Math.round(box.h)),
+        };
+      }),
+
+    deleteMaskRegion: (id) =>
+      set((state) => {
+        const list = state.masksByPage[state.currentPageIndex];
+        if (!list) return;
+        const idx = list.findIndex((m) => m.id === id);
+        if (idx === -1) return;
+        pushPast(state);
+        list.splice(idx, 1);
+        if (state.selectedMaskId === id) {
+          state.selectedMaskId = null;
+        }
+      }),
+
+    clearMasksOnPage: () =>
+      set((state) => {
+        const list = state.masksByPage[state.currentPageIndex];
+        if (!list || list.length === 0) return;
+        pushPast(state);
+        state.masksByPage[state.currentPageIndex] = [];
+        state.selectedMaskId = null;
       }),
 
     pushHistoryCheckpoint: () =>
@@ -427,10 +622,14 @@ export const useEditorStore = create<EditorState>()(
         if (!prev) return;
         state.historyFuture.push({
           boxesByPage: cloneBoxesMap(state.boxesByPage),
+          masksByPage: cloneMasksMap(state.masksByPage),
           selectedId: state.selectedId,
+          selectedMaskId: state.selectedMaskId,
         });
         state.boxesByPage = prev.boxesByPage;
+        state.masksByPage = prev.masksByPage;
         state.selectedId = prev.selectedId;
+        state.selectedMaskId = prev.selectedMaskId;
       }),
 
     redo: () =>
@@ -439,10 +638,14 @@ export const useEditorStore = create<EditorState>()(
         if (!next) return;
         state.historyPast.push({
           boxesByPage: cloneBoxesMap(state.boxesByPage),
+          masksByPage: cloneMasksMap(state.masksByPage),
           selectedId: state.selectedId,
+          selectedMaskId: state.selectedMaskId,
         });
         state.boxesByPage = next.boxesByPage;
+        state.masksByPage = next.masksByPage;
         state.selectedId = next.selectedId;
+        state.selectedMaskId = next.selectedMaskId;
       }),
 
     wipeAllMemory: () =>
@@ -451,11 +654,13 @@ export const useEditorStore = create<EditorState>()(
         state.pdfBytes = null;
         state.pages = [];
         state.boxesByPage = {};
+        state.masksByPage = {};
         state.pdfLineBoxesByPage = {};
         state.ocrRawLinesByPage = {};
         state.historyPast = [];
         state.historyFuture = [];
         state.selectedId = null;
+        state.selectedMaskId = null;
       }),
   }))
 );
