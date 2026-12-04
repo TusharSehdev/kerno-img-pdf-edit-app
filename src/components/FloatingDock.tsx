@@ -5,6 +5,7 @@ import {
   BoxSelect,
   Eye,
   EyeOff,
+  Hand,
   Minus,
   MousePointer2,
   Move,
@@ -131,8 +132,23 @@ export function FloatingDock({ onScan, onFitZoom }: FloatingDockProps) {
 
         <span className="hidden md:inline-block mx-1 h-4 w-px bg-[#E4E4E7]" />
 
-        {/* Zoom Controls (desktop/tablet only; mobile uses two-finger pinch zoom) */}
+        {/* Hand Pan + Zoom Controls (desktop/tablet only; mobile uses two-finger pinch zoom) */}
         <div className="hidden md:inline-flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => setTool(tool === "hand" ? "select" : "hand")}
+            title="Hand Pan Tool (H)"
+            aria-label="Hand pan tool"
+            aria-pressed={tool === "hand"}
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[12px] font-medium transition-colors mr-0.5 ${
+              tool === "hand"
+                ? "bg-[#18181B] text-[#FFFFFF]"
+                : "text-[#71717A] hover:text-[#18181B] hover:bg-[#F4F4F5]"
+            }`}
+          >
+            <Hand className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Hand</span>
+          </button>
           <button
             type="button"
             onClick={() => setZoom(zoom - 0.12)}

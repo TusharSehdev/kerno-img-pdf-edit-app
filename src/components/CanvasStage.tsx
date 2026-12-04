@@ -201,7 +201,7 @@ export function CanvasStage({
       return;
     }
 
-    if (spacePressed || e.button === 1) {
+    if (spacePressed || tool === "hand" || e.button === 1) {
       setDrag({
         kind: "pan",
         startX: e.clientX,
@@ -389,7 +389,7 @@ export function CanvasStage({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       className={`kerno-canvas-mat touch-none relative flex-1 min-h-0 h-full overflow-hidden flex items-center justify-center select-none ${
-        spacePressed
+        spacePressed || tool === "hand"
           ? "cursor-grab active:cursor-grabbing"
           : tool === "eyedropper" || tool === "mask"
           ? "cursor-crosshair"
@@ -438,7 +438,7 @@ export function CanvasStage({
                   onPointerEnter={() => setHoveredId(item.id)}
                   onPointerLeave={() => setHoveredId((prev) => (prev === item.id ? null : prev))}
                   onPointerDown={(e) => {
-                    if (tool === "eyedropper" || spacePressed) return;
+                    if (tool === "eyedropper" || tool === "hand" || spacePressed) return;
                     e.stopPropagation();
                     if (tool === "mask") {
                       addMaskRegion({
@@ -539,7 +539,7 @@ export function CanvasStage({
                 <div
                   key={mask.id}
                   onPointerDown={(e) => {
-                    if (tool === "eyedropper" || spacePressed) return;
+                    if (tool === "eyedropper" || tool === "hand" || spacePressed) return;
                     e.stopPropagation();
                     setSelectedMaskId(mask.id);
                     const pt = toDocCoords(e.clientX, e.clientY);

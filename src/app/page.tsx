@@ -229,6 +229,7 @@ export default function KernoStudioPage() {
       const lower = e.key.toLowerCase();
       if (lower === "s") setTool("select");
       else if (lower === "v") setTool("move");
+      else if (lower === "h") setTool("hand");
       else if (lower === "i") setTool("eyedropper");
       else if (lower === "m") setTool("mask");
       else if (e.key === "Delete" || e.key === "Backspace") {

@@ -70,6 +70,13 @@ test("Desktop: Welcome animation -> Welcome page -> Start Editing -> Empty Dropz
   await sizeDialog.getByRole("button", { name: "Done" }).click();
   await expect(sizeDialog).toBeHidden();
 
+  // Desktop Hand pan tool next to zoom controls
+  const handBtn = page.getByRole("button", { name: "Hand pan tool" });
+  await expect(handBtn).toBeVisible();
+  await handBtn.click();
+  await expect(handBtn).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Select/ }).click();
+
   // Original compare
   const originalBtn = page.getByRole("button", { name: "Original", exact: true });
   await originalBtn.dispatchEvent("pointerdown");
